@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Груз СДЭК на поездах РТС</title>
+<meta name="claude:search" content="Табло, где сейчас вагоны с грузом на пассажирских поездах по Казахстану: карточки с направлением, полосой прогресса пути и расчётным временем прибытия, плюс простая карта железных дорог с подсвеченными маршрутами. Похоже на табло прилётов или Flightradar, только для поездов.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: табло для коллег: одно слово там, где хватает одного; сначала где груз и когда приедет
+   IDEA: табло прилётов на вокзале: строка на вагон, полоса пути от города до города
+   PICTURE: карточки с полосой прогресса, под ними простая светлая карта с цветными маршрутами
+   COLOUR and TYPE: белый фон, синий КТЖ #0d5ea6, цвет на каждый маршрут, жёлтая точка поезда; Golos Text
+   LAYOUT: заголовок и время обновления, карточки «в пути», карта, «скоро отправятся», как читать */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f141b);--ink:light-dark(#0f1a26,#e9eef4);--mut:light-dark(#5b6878,#97a4b4);--line:light-dark(#e3e8ee,#26303c);--card:light-dark(#f4f7fa,#171e28);--land:light-dark(#eef2f6,#1a2330);--rail:light-dark(#c9d2dc,#3a4757);--blue:#0d5ea6;--dot:#ffc928;--warn:#c2410c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,36px) max(4vw,16px);max-width:1240px;margin:0 auto}
+header{background:var(--blue);color:#fff}
+header .band{padding-block:clamp(22px,3vw,34px)}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.08;margin:0 0 8px;font-weight:800;text-wrap:balance}
+.upd{font-size:16px;opacity:.9;margin:0}
+h2{font-size:22px;margin:0 0 14px;font-weight:800}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px}
+.c{background:var(--card);border-radius:16px;padding:16px 18px 14px;border-left:6px solid var(--col);cursor:pointer;text-align:left;font:inherit;color:inherit;border-top:0;border-right:0;border-bottom:0;width:100%}
+.c:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.c.on{box-shadow:0 0 0 2px var(--col)}
+.dir{font-size:22px;font-weight:800;line-height:1.2}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.chip{font-size:13px;font-weight:600;padding:2px 10px;border-radius:12px;background:light-dark(#fff,#0f141b);border:1px solid var(--line);white-space:nowrap}
+.chip.w{background:#fff3e8;color:var(--warn);border-color:#f6c9a8}
+.bar{position:relative;height:8px;border-radius:4px;background:var(--line);margin:22px 0 6px}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--col)}
+.bar b{position:absolute;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:var(--dot);border:3px solid var(--col)}
+.ends{display:flex;justify-content:space-between;font-size:14px;color:var(--mut)}
+.now{margin-top:10px;font-size:15px}.now strong{font-weight:600}
+.eta{font-size:18px;font-weight:800;margin-top:2px;white-space:nowrap}
+.fig{position:relative;border-radius:16px;overflow:hidden;background:light-dark(#f8fafc,#121821);aspect-ratio:1000/560;min-height:240px;margin-top:6px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.city{font:600 13px "Golos Text",sans-serif;fill:var(--mut)}
+.tl{font:800 13px "Golos Text",sans-serif;paint-order:stroke;stroke:light-dark(#fff,#0f141b);stroke-width:4px}
+.list{list-style:none;padding:0;margin:0}
+.list li{display:grid;grid-template-columns:5.5em minmax(0,1fr) auto;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.list .d{font-weight:800;white-space:nowrap}.list .r{color:var(--mut);font-size:14px;white-space:nowrap}
+.how{color:var(--mut);font-size:15px;max-width:75ch}.how li{margin:4px 0}
+.empty{color:var(--mut)}
+@media(max-width:600px){.list li{grid-template-columns:4.5em minmax(0,1fr)}.list .r{grid-column:2}.city{font-size:12px}}
+@media(prefers-reduced-motion:no-preference){.bar b{transition:left .6s ease}}
+</style></head>
+<body>
+<header><div class="band"><h1 id="h1">Где сейчас груз СДЭК на поездах РТС</h1><p class="upd" id="upd">Загрузка…</p></div></header>
+<div class="band"><h2 id="h2">В пути</h2><div class="cards" id="cards"></div></div>
+<div class="band"><h2>На карте</h2><p class="how" style="margin:0 0 6px">Нажмите на карточку, и её маршрут выделится. Жёлтая точка показывает, где поезд сейчас по расчёту.</p><div class="fig"><svg id="map" viewBox="0 0 1000 560" role="img" aria-label="Карта Казахстана с маршрутами поездов"></svg></div></div>
+<div class="band" id="planb"><h2>В пути по плану РТС</h2><p class="how" style="margin:0 0 8px">Поезд РТС не указал, поэтому на карте этих отправок нет. Дата прибытия из плана РТС.</p><ul class="list" id="plan"></ul></div>
+<div class="band"><h2>Скоро отправятся</h2><ul class="list" id="soon"></ul></div>
+<div class="band"><h2>Как читать</h2><ul class="how">
+<li>Время прибытия считается по графику КТЖ с учётом опоздания на момент обновления. Если поезд задержится позже, время поменяется при следующем обновлении.</li>
+<li>Отметка «поезд уточняется» значит, что РТС ещё не подтвердил, каким поездом идёт вагон.</li>
+<li>Вагон приходит на станцию вместе с поездом. Выдача у РТС после выгрузки, обычно после 14:00 того же дня.</li>
+<li>Получение груза подтверждает офис-получатель, а не эта страница.</li>
+<li id="src"></li></ul></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const T0=Date.parse('2026-12-01T00:00:00+05:00'),p2=n=>String(n).padStart(2,'0');
+const alm=ms=>new Date(ms+5*3600000);
+const tm=m=>{if(m==null||isNaN(m))return'—';const d=alm(T0+m*60000);return`${p2(d.getUTCDate())}.${p2(d.getUTCMonth()+1)} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`};
+const dd=iso=>iso.slice(8,10)+'.'+iso.slice(5,7);
+const nowMin=()=>Math.round((Date.now()-T0)/60000);
+const KY=36,KX=Math.cos(48.5*Math.PI/180)*KY,P=(lat,lon)=>[(lon-46.3)*KX+8,(55.7-lat)*KY+8];
+const COL=['#0d5ea6','#0f8b8d','#7c4dcc','#d9480f','#b5179e','#2f9e44'];
+const nm=n=>n.replace(/^Алматы [12]$/,'Алматы').replace(/-1$| I$/,'').replace('Мангыстау','Мангистау');
+let B,D,R={},sel=null;
+function where(tr,t){const r=R[tr.k];if(!r||tr.start==null)return null;const seq=r[3];let li=-1;if(tr.last>=0)li=seq.findIndex(s=>s[0]===tr.last);
+ const abs=seq.map((s,i)=>{const da=li>=0&&i>li?tr.delay:0,dd=li>=0&&i>=li?tr.delay:0;return[s[0],s[1]==null?null:tr.start+s[1]+da,s[2]==null?null:tr.start+s[2]+dd]});
+ const S=B.S,f=abs[0];if(t<(f[2]??f[1]))return{lat:S[f[0]][1],lon:S[f[0]][2],st:'wait',i:0,abs};
+ for(let i=0;i<abs.length;i++){const[a,ar,dp]=abs[i];if(ar!=null&&dp!=null&&t>=ar&&t<=dp)return{lat:S[a][1],lon:S[a][2],st:'stop',at:a,i,abs};
+  const nx=abs[i+1];if(!nx)break;const d0=dp??ar,a1=nx[1]??nx[2];if(t>=d0&&t<a1){const q=(t-d0)/(a1-d0);return{lat:S[a][1]+(S[nx[0]][1]-S[a][1])*q,lon:S[a][2]+(S[nx[0]][2]-S[a][2])*q,st:'move',from:a,to:nx[0],i,abs}}}
+ const l=abs[abs.length-1];return{lat:B.S[l[0]][1],lon:B.S[l[0]][2],st:'done',at:l[0],i:abs.length-1,abs};}
+function info(w){const tr=D.trips.find(x=>x.k===w.k&&x.start===w.start);if(!tr)return null;const p=where(tr,nowMin());if(!p)return null;
+ let j=p.abs.findIndex(a=>w.stop&&B.S[a[0]][0]===w.stop);if(j<0)j=p.abs.length-1;const end=p.abs[j],beg=p.abs[0];
+ const t0=beg[2]??beg[1],t1=end[1]??end[2],t=nowMin();const pct=Math.max(0,Math.min(1,(t-t0)/(t1-t0)));
+ const S=B.S;const here=p.st==='move'?`${nm(S[p.from][0])} → ${nm(S[p.to][0])}`:p.st==='stop'?`стоит на станции ${nm(S[p.at][0])}`:p.st==='wait'?'ещё не отправился':'прибыл';
+ return{tr,p,j,pct,t1,here,from:nm(S[beg[0]][0]),to:nm(S[end[0]][0]),arrived:t>=t1,wait:t<t0};}
+function draw(){
+ const live=D.wagons.map(w=>({w,x:info(w)})).filter(o=>o.x&&!o.x.wait&&!o.x.arrived);
+ live.forEach((o,i)=>o.col=COL[i%COL.length]);
+ $('h2').textContent=live.length?`В пути: ${live.length} ${live.length===1?'вагон':live.length<5?'вагона':'вагонов'}`:'В пути';
+ $('cards').innerHTML=live.length?live.map((o,i)=>{const{w,x}=o;return`<button class="c${sel===i?' on':''}" data-i="${i}" style="--col:${o.col}"><div class="dir">${esc(x.from)} → ${esc(x.to)}</div>
+  <div class="chips"><span class="chip">Вагон ${esc(w.wagon)}</span><span class="chip">Поезд ${esc(x.tr.k.split('|')[0])}</span><span class="chip">выехал ${esc(dd(w.date))}</span>${w.flag?'<span class="chip w">поезд уточняется</span>':''}</div>
+  <div class="bar"><i style="width:${(x.pct*100).toFixed(1)}%"></i><b style="left:${(x.pct*100).toFixed(1)}%"></b></div>
+  <div class="ends"><span>${esc(x.from)}</span><span>${Math.round(x.pct*100)}% пути</span><span>${esc(x.to)}</span></div>
+  <div class="now">Сейчас: <strong>${esc(x.here)}</strong></div><div class="eta">Прибытие ≈ ${esc(tm(x.t1))}</div></button>`}).join(''):'<p class="empty">Сейчас вагонов в пути нет.</p>';
+ // map
+ const S=B.S,L=a=>a.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' ');
+ let g='';live.forEach((o,i)=>{const{x}=o;const pts=x.p.abs.slice(0,x.j+1).map(a=>P(S[a[0]][1],S[a[0]][2]));const on=sel===null||sel===i;
+  g+=`<polyline points="${L(pts)}" fill="none" stroke="${o.col}" stroke-width="${sel===i?6:4}" stroke-opacity="${on?1:.25}" stroke-linejoin="round" stroke-linecap="round"/>`;});
+ live.forEach((o,i)=>{const{x,w}=o;const on=sel===null||sel===i;const[cx,cy]=P(x.p.lat,x.p.lon);const e=P(S[x.p.abs[x.j][0]][1],S[x.p.abs[x.j][0]][2]);
+  g+=`<g opacity="${on?1:.35}"><circle cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" r="6" fill="#fff" stroke="${o.col}" stroke-width="3"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" fill="var(--dot)" stroke="${o.col}" stroke-width="3"/><text class="tl" x="${(cx+14).toFixed(1)}" y="${(cy-10).toFixed(1)}" fill="${o.col}">${esc(w.wagon)}</text></g>`;});
+ $('dyn').innerHTML=g;
+ document.querySelectorAll('.c').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;sel=sel===i?null:i;draw()});
+ const pl=D.wagons.filter(w=>w.plan_arr&&!w.k);$('planb').style.display=pl.length?'':'none';
+ $('plan').innerHTML=pl.map(w=>`<li><span class="d">${esc(dd(w.date))}</span><span>${esc(w.dir)} · накладная ${esc(w.awb)}</span><span class="r">прибытие по плану ${esc(dd(w.plan_arr))}</span></li>`).join('');
+ // soon
+ const soon=D.wagons.map(w=>({w,x:info(w)})).filter(o=>o.x&&o.x.wait).concat(D.wagons.filter(w=>!w.k&&!w.plan_arr&&w.date>=new Date(Date.now()+5*3600000).toISOString().slice(0,10)).map(w=>({w,x:null})));
+ $('soon').innerHTML=soon.length?soon.map(({w,x})=>`<li><span class="d">${esc(dd(w.date))}</span><span>${esc(x?x.from+' → '+x.to:w.dir)} · вагон ${esc(w.wagon)}${w.flag?' · <span style="color:var(--warn)">поезд уточняется</span>':''}</span><span class="r">${x?'отправление '+esc(tm(x.p.abs[0][2]))+', прибытие ≈ '+esc(tm(x.t1)):'поезд по графику РТС'}</span></li>`).join(''):'<li class="empty">Нет данных о ближайших отправках.</li>';
+}
+function base(){const S=B.S;const kz=B.KZ.map(r=>'M'+r.map(([lon,lat])=>P(lat,lon).map(v=>v.toFixed(1)).join(',')).join('L')+'Z').join('');
+ const rails=B.E.map(([a,b])=>{const p=P(S[a][1],S[a][2]),q=P(S[b][1],S[b][2]);return`M${p[0].toFixed(1)},${p[1].toFixed(1)}L${q[0].toFixed(1)},${q[1].toFixed(1)}`}).join('');
+ const cities=['Алматы 1','Астана-1','Актобе','Атырау','Мангыстау','Бейнеу','Уральск','Шымкент','Кызылорда','Караганды','Костанай','Петропавловск','Павлодар','Семей','Кандыагаш','Тараз','Балхаш I'];
+ const cl=cities.map(n=>{const s=S.find(x=>x[0]===n);if(!s)return'';const[x,y]=P(s[1],s[2]);return`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="var(--mut)"/><text class="city" x="${(x+6).toFixed(1)}" y="${(y+15).toFixed(1)}">${esc(nm(n))}</text>`}).join('');
+ $('map').innerHTML=`<defs><clipPath id="cp"><rect width="1000" height="560"/></clipPath></defs><g clip-path="url(#cp)"><path d="${kz}" fill="var(--land)" stroke="var(--rail)" stroke-width="1.2"/><path d="${rails}" stroke="var(--rail)" stroke-width="1.4" fill="none"/>${cl}<g id="dyn"></g></g>`;}
+(async()=>{try{const[b,d]=await Promise.all([fetch('base.json').then(r=>r.json()),fetch('data.json').then(r=>r.json())]);B=b;D=d;}catch(e){$('upd').textContent='Данные не загрузились, обновите страницу.';return}
+ Object.entries(B.routes).forEach(([k,v])=>R[k]=v);
+ const mm=Math.round((Date.parse(D.made)-T0)/60000);const age=(Date.now()-Date.parse(D.made))/36e5;
+ $('upd').textContent=`Данные КТЖ на ${tm(mm)} (Алматы). Время прибытия расчётное.`+(age>30?' Данные старше суток, могут быть неточны.':'');
+ $('src').textContent='Источники: онлайн-табло КТЖ tablo-railways.kz (график и опоздания), сводки РТС (какой вагон каким поездом).';
+ base();draw();setInterval(draw,60000);})();
+}
+</script>
+</body>
+</html>
