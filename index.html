@@ -171,8 +171,8 @@ function build(){const td=today(),wi=wagonIndex();
   if(pick!=null)st='pick';else if(arr!=null)st='wait';else if(ekOk)st='ek5';
   else if(r.dep&&dI(r.dep)>td)st='soon';
   else if(exp==null)st='go';else if(td<exp)st='go';else if(td===exp)st='today';else{late=td-exp;st=late>7||r.hand<DATA_FROM?'gap':'late'}
-  const fact=arr??(ekOk?ekD:null);const ex=arr==null&&fact!=null?Math.ceil(r.norm_pick??1):0; // приёмка на складе = уже после забора: даём день на забор
-  const lp=fact!=null&&pexp!=null?fact-pexp-ex:null,ln=fact!=null&&nexp!=null?fact-nexp-ex:null;
+  const fact=arr??(ekOk?ekD:null);const f2=fact??pick,ex=arr==null&&f2!=null?Math.ceil(r.norm_pick??1):0; // приёмка на складе или забор = уже после забора: даём день на забор
+  const lp=f2!=null&&pexp!=null?f2-pexp-ex:null,ln=f2!=null&&nexp!=null?f2-nexp-ex:null;
   const wg=wi[nA(r.awb)]||null;
   return{...r,i,from,to,h,nexp,pexp,exp,arrD:arr,pickD:pick,ek,ekD,ekOk,factD:fact,fact:fact!=null?dS(fact):null,st,late,lp,ln,wg,
    key:[nA(r.awb),...(r.sh||[]).map(x=>x.toUpperCase()),...(r.orders||[])]};});}
@@ -187,7 +187,8 @@ function filt(v){return v.filter(r=>(!fTo||r.to===fTo)&&(!fFrom||r.from===fFrom)
 function tag(st){return`<span class="tag" style="--c:${ST[st].c}">${ST[st].t}</span>`}
 function trainTxt(r){if(r.wg)return`${esc(r.wg.train||'')} <span class="mut">ваг. ${esc(r.wg.wagon)}</span>`;if(r.train)return esc(r.train.split(',')[0]);return'<span class="mut">—</span>';}
 function expTxt(r){if(r.exp==null)return'<span class="mut">—</span>';return`<span class="big">${dm(dS(r.exp))}</span>${r.pexp!=null?'':' <span class="mut">норматив</span>'}`;}
-function factTxt(r){if(r.factD!=null){const l=r.lp??r.ln;return`<span class="big">${dm(r.fact)}</span>${r.arrD==null?' <span class="mut">склад</span>':''}${l>0?` <span style="color:var(--late);font-size:13px">+${l}</span>`:''}`}
+function factTxt(r){if(r.factD==null&&r.pickD!=null){const l=r.lp??r.ln;return`<span class="big">${dm(r.pick)}</span> <span class="mut">забор</span>${l>0?` <span style="color:var(--late);font-size:13px">+${l}</span>`:''}`}
+ if(r.factD!=null){const l=r.lp??r.ln;return`<span class="big">${dm(r.fact)}</span>${r.arrD==null?' <span class="mut">склад</span>':''}${l>0?` <span style="color:var(--late);font-size:13px">+${l}</span>`:''}`}
  if(r.st==='late'||r.st==='gap')return`<span style="color:var(--late);font-weight:600">+${r.late} ${dn(r.late)}</span>`;return'<span class="mut">—</span>';}
 function det(r){const hit=k=>q&&(k.toUpperCase().includes(q.toUpperCase().replace(/\s+/g,''))||nA(k)===nA(q));
  const td=today();const step=(lb,d,cls)=>`<div class="${cls||''}"><b>${lb}</b>${d}</div>`;

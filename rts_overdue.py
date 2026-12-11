@@ -8,8 +8,8 @@
 Правила те же, что на табло (index.html):
   срок = план РТС (Z), если есть, иначе дата сдачи + норматив (лист «Нормативы»);
   факт = приезд вагона (J), иначе приёмка на складе получателя в ЭК5 (arrivals.json, только уверенные);
-  «задерживается» = срок прошёл, факта и забора нет; сданные до 07.12.2026 без отметок не считаются
-  задержкой (данные собираются с 07.12).
+  «задерживается» = срок прошёл не больше 7 дней назад, факта и забора нет; сданные до 07.12.2026
+  без отметок и просроченные больше 7 дней — «нет отметки», в сводку задержек не идут (данные с 07.12).
 Скрипт только печатает текст, ничего не отправляет. В группу — только после «ок» Миши.
 Только стандартная библиотека.
 """
@@ -56,17 +56,22 @@ def main(argv):
         pexp = d(r.get('plan'))
         exp = pexp or nexp
         direc = f"{r['from'].strip().title()} → {r['to'].strip().title()}"
+        npk = math.ceil(r['norm_pick']) if r.get('norm_pick') is not None else 1
+        if (fact and fact < h) or (pick and pick < h):
+            continue                                    # ошибка дат в реестре: не считаем
         if fact or pick:
             if fact:
-                f, kind, extra = (fact, 'приезд', 0) if r['arr'] else (fact, 'приёмка на складе ЭК5', math.ceil(r.get('norm_pick') or 1))
+                f, kind, extra = (fact, 'приезд', 0) if r['arr'] else (fact, 'приёмка на складе ЭК5', npk)
             else:                                   # только забор: сравниваем со сроком + норматив забора
-                f, kind, extra = pick, 'забор офисом', math.ceil(r.get('norm_pick') or 1)
+                f, kind, extra = pick, 'забор офисом', npk
             done.append((direc, r['awb'], h, f, (f - nexp).days - extra if nexp else None,
                          (f - pexp).days - extra if pexp else None, kind))
             continue
         if not pexp and h >= DATA_FROM:
             noplan.append((direc, r['awb'], h))
-        if exp and today > exp and h >= DATA_FROM:
+        if r.get('dep') and d(r['dep']) > today:
+            continue                                    # ждёт отправки
+        if exp and today > exp and h >= DATA_FROM and (today - exp).days <= 7:
             late.append((direc, r['awb'], h, exp, (today - exp).days, 'план РТС' if pexp else 'норматив'))
     out = [f'сводка РТС на {today:%d.%m.%Y}, сдачи за {days} дн. (данные с 07.12)']
     if late:
