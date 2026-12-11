@@ -7,6 +7,8 @@
                                             добавить вагон из сводки РТС (дата;направление;вагон;поезда РТС)
   python3 rts_tablo.py --link 50170 <id рейса> <станция выгрузки>
                                             привязать вагон к рейсу из списка «кандидаты»
+  python3 rts_tablo.py --awb 50170 005962,005963 [2026-12-11]
+                                            какие накладные РТС едут в вагоне (для истории)
   python3 rts_tablo.py --check              только показать, ничего не записывать
 
 Что делает сам: по каждому вагону с привязанным поездом берёт рейс с tablo-railways.kz,
@@ -188,6 +190,51 @@ def candidates(tb, w):
     return out
 
 
+def stop_facts(trip, stop):
+    """Выезд с первой станции и приезд на станцию выгрузки: план и факт (время табло, Алматы)."""
+    st = trip['stations']
+    first = st[0]
+    end = next((s for s in st if s['name'] == stop), st[-1])
+    arr_fact = end.get('arriveFact') if end.get('state') == 'traversed' else None   # у конечной бывает прогноз
+    if end is st[-1] and trip.get('state') == 'arrived':
+        arr_fact = arr_fact or end.get('arriveFact')
+    return {'dep_plan': (first.get('departurePlan') or '')[:16] or None,
+            'dep_fact': (first.get('departureFact') or '')[:16] or None,
+            'arr_plan': (end.get('arrivePlan') or '')[:16] or None,
+            'arr_fact': (arr_fact or '')[:16] or None}
+
+
+def save_history(D, full):
+    """history.json: по каждому вагону с поездом копим выезд и приезд, записи не удаляются.
+    Публичный файл: только вагон, направление, поезд, накладная РТС и времена."""
+    path = DIR / 'history.json'
+    try:
+        H = json.loads(path.read_text('utf-8')) if path.exists() else {'src': 'rts_tablo.py: сводки РТС + табло КТЖ', 'wagons': {}}
+    except ValueError as e:
+        print(f'! history.json испорчен ({e}): историю в этот раз не трогаю')
+        return None
+    for w in D['wagons']:
+        if not w.get('k') or w.get('start') is None:
+            continue
+        key = f"{w['wagon']}|{w['date']}"
+        h = H['wagons'].get(key, {})
+        if h.get('k') and ((h['k'], h['start']) != (w['k'], w['start']) or h.get('stop') != w.get('stop')):
+            h = {'awbs': h.get('awbs', [])}            # перепривязали: старые времена не от этого рейса/станции
+        awbs = list(dict.fromkeys((h.get('awbs') or []) + (w.get('awbs') or []) + ([w['awb']] if w.get('awb') else [])))
+        h.update({'wagon': w['wagon'], 'date': w['date'], 'dir': w['dir'], 'awbs': awbs,
+                  'k': w['k'], 'train': w['k'].split('|')[0], 'start': w['start'], 'stop': w.get('stop'),
+                  'flag': w.get('flag')})
+        trip = full.get((w['k'], w['start']))
+        if trip:
+            for f, v in stop_facts(trip, w.get('stop')).items():
+                if v or not h.get(f):
+                    h[f] = v
+            h['seen'] = alm_now().strftime('%Y-%m-%dT%H:%M')
+        H['wagons'][key] = h
+    H['made'] = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%MZ')
+    return H
+
+
 def schedule_row(k, start, o, tid=None):
     """Строка без свежих данных: прежняя, а если её нет — только по графику. Известный id сохраняем."""
     if o:
@@ -225,6 +272,18 @@ def main(argv):
                             'flag': 'уточняется', 'note': '', 'awb': None, 'plan_arr': None})
         print(f'+ вагон {wagon} от {date}')
 
+    if '--awb' in argv:
+        i = argv.index('--awb')
+        if len(argv) < i + 3:
+            die('--awb ждёт: ВАГОН НАКЛАДНАЯ[,НАКЛАДНАЯ...] [ДАТА ГГГГ-ММ-ДД]')
+        wagon, nums = argv[i + 1], [x.strip() for x in argv[i + 2].split(',') if x.strip()]
+        date = argv[i + 3] if len(argv) > i + 3 and re.fullmatch(r'\d{4}-\d{2}-\d{2}', argv[i + 3]) else None
+        ws = [w for w in D['wagons'] if w['wagon'] == wagon and (date is None or w['date'] == date)]
+        if len(ws) != 1:
+            die(f'вагон {wagon}: найдено {len(ws)}, нужно ровно один (уточните датой)')
+        ws[0]['awbs'] = list(dict.fromkeys((ws[0].get('awbs') or []) + nums))
+        print(f"= вагон {wagon}: накладные РТС {', '.join(ws[0]['awbs'])}")
+
     tb = Tablo()
     ids = {}                                  # (k, start) -> id рейса, известный из --link
 
@@ -257,6 +316,7 @@ def main(argv):
     new, fail = [], 0
     need = list(dict.fromkeys((w['k'], w['start']) for w in D['wagons'] if w.get('k') and w.get('start') is not None))
     now_m = now_min()
+    full = {}                                 # (k, start) -> ответ trip-new, для истории
     for k, start in need:
         o = old.get((k, start), {})
         stop = next((w['stop'] for w in D['wagons'] if w.get('k') == k and w.get('start') == start), None)
@@ -268,6 +328,7 @@ def main(argv):
             if key_of(trip) != k or start_of(trip) != start:
                 raise LookupError(f'id {tid} ведёт на другой рейс')
             base_changed |= ensure_route(B, trip, notes)
+            full[(k, start)] = trip
             row = trip_row(B, trip)
             new.append(row)
             print(f"  {k} {trip['startDt'][:16]}: {row['st']}, опоздание {row['delay']} мин")
@@ -295,12 +356,16 @@ def main(argv):
                 print(f"     {t['id']}  {t['code']} {t['startStation']} → {t['finishStation']}, отпр. {t['startDt'][:16]}, {t['state']}")
 
     D['trips'], D['fail'], D['notes'] = new, fail, notes
+    H = save_history(D, full)
     D['made'] = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%MZ')
     print(f'\nРейсов в табло: {len(new)}, не обновлено по поездам в пути: {fail}, предупреждений: {len(notes)}')
     if check:
         print('--check: файлы не записаны')
         return
     (DIR / 'data.json').write_text(json.dumps(D, ensure_ascii=False, indent=0), 'utf-8')
+    if H is not None:
+        (DIR / 'history.json').write_text(json.dumps(H, ensure_ascii=False, indent=0), 'utf-8')
+        print(f"history.json: вагонов в истории {len(H['wagons'])}")
     if base_changed:
         (DIR / 'base.json').write_text(json.dumps(B, ensure_ascii=False, separators=(',', ':')), 'utf-8')
         print('base.json: добавлен новый маршрут')
