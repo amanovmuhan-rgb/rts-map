@@ -182,7 +182,7 @@ def candidates(tb, w):
     for n in names:
         for t in tb.trips_at(n):
             d0 = dt.date.fromisoformat(t['startDt'][:10])
-            if norm(t['code']) in codes and -1 <= (d0 - day).days <= 1 and t['id'] not in seen:
+            if norm(t['code']) in codes and d0 == day and t['id'] not in seen:   # РТС пишет дату отправления поезда (сверка 11.12)
                 seen.add(t['id'])
                 out.append(t)
     return out
