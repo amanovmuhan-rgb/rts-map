@@ -25,3 +25,6 @@ jobs:
           if git diff --cached --quiet; then echo "без изменений"; exit 0; fi
           git commit -m "Автообновление табло $(TZ=Asia/Almaty date '+%d.%m %H:%M')"
           git push
+      - name: Предупреждения скрипта (смена графика КТЖ)
+        run: |
+          python3 -c "import json,sys; n=[x for x in json.load(open('data.json'))['notes'] if 'график' in x]; print(*n, sep='\n'); sys.exit(1 if n else 0)"

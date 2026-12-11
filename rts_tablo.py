@@ -188,12 +188,14 @@ def candidates(tb, w):
     return out
 
 
-def schedule_row(k, start, o):
-    """Строка без свежих данных: прежняя, а если её нет — только по графику."""
+def schedule_row(k, start, o, tid=None):
+    """Строка без свежих данных: прежняя, а если её нет — только по графику. Известный id сохраняем."""
     if o:
+        if tid and not o.get('id'):
+            o['id'] = tid
         return o
     return {'k': k, 'start': start, 'st': 'schedule', 'last': -1, 'delay': 0, 'gps': None,
-            'at': None, 'trk': 0, 'id': None}
+            'at': None, 'trk': 0, 'id': tid}
 
 
 def die(msg):
@@ -234,11 +236,17 @@ def main(argv):
         ws = [w for w in D['wagons'] if w['wagon'] == wagon]
         if len(ws) != 1:
             die(f'вагон {wagon}: найдено {len(ws)}, нужно ровно один')
-        trip = get('trip-new', id=tid)
+        try:
+            trip = get('trip-new', id=tid)
+        except Exception as e:
+            die(f'рейс {tid} не загрузился: {e}')
         names = [s['name'] for s in trip['stations']]
         if stop not in names:
             die(f'станции {stop!r} нет в рейсе {key_of(trip)}. Станции: ' + ', '.join(names))
-        base_changed |= ensure_route(B, trip, notes)
+        try:
+            base_changed |= ensure_route(B, trip, notes)
+        except ValueError as e:
+            die(str(e))
         w = ws[0]
         w['k'], w['start'], w['stop'], w['flag'] = key_of(trip), start_of(trip), stop, None
         ids[(w['k'], w['start'])] = tid
@@ -264,11 +272,11 @@ def main(argv):
             new.append(row)
             print(f"  {k} {trip['startDt'][:16]}: {row['st']}, опоздание {row['delay']} мин")
         except Exception as e:
-            new.append(schedule_row(k, start, o))
+            new.append(schedule_row(k, start, o, ids.get((k, start))))
             route = B['routes'].get(k)
-            end = start + (route[3][-1][1] or 0) + max(o.get('delay', 0), 0) + 360 if route else None
+            end = start + (route[3][-1][1] or 0) + max(o.get('delay', 0), 0) if route else None
             if end is not None and end < now_m:
-                print(f'  {k} старт {start}: по графику прибыл больше 6 ч назад, табло его не отдаёт — данные прежние')
+                print(f'  {k} старт {start}: по графику уже прибыл, табло его не отдаёт — данные прежние')
             else:
                 fail += 1
                 notes.append(f'{k} старт {start}: {e}')
