@@ -1,0 +1,30 @@
+name: Реестр для табло из Google Таблицы
+on:
+  schedule:
+    - cron: '7 3-14/2 * * 1-6'   # 08:07, 10:07 … 18:07 по Алматы, пн–сб
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency: registry
+jobs:
+  registry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: registry.json из «Табло РТС — выгрузка»
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 tools/registry_from_sheet.py | tee run.log
+      - name: Коммит, если данные изменились
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add registry.json
+          if git diff --cached --quiet; then echo "без изменений"; exit 0; fi
+          git commit -m "Реестр для табло из Google Таблицы $(TZ=Asia/Almaty date '+%d.%m %H:%M')"
+          git pull --rebase && git push
