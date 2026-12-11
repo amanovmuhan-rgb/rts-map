@@ -120,6 +120,7 @@ details>summary{cursor:pointer;font-size:21px;font-weight:800;margin-bottom:12px
 <li>Плановое прибытие — дата от РТС. Если РТС дату не дал, берётся норматив: дата сдачи + дни по нормативу реестра (помечено «норматив»).</li>
 <li>Опоздание считается к плану РТС и к нормативу. Если план РТС позже норматива, это видно в карточке накладной.</li>
 <li>Статус берётся из реестра РТС: отметки приезда и забора вносят РТС и офис-получатель. Нет отметки — табло не знает, что груз уже приехал. Забрали груз — отметьте забор в реестре.</li>
+<li>Актау ↔ Астана едет через Алматы с перегрузом у РТС, на карте линия идёт через Алматы. Атырау → Астана обычно идёт напрямую, но бывает через Алматы (подробности в карточке накладной).</li>
 <li>Поезд и вагон показываются, только если их назвал РТС. Время на карте расчётное, по графику и опозданию КТЖ.</li>
 <li id="src"></li></ul></div>
 <script>
@@ -144,6 +145,10 @@ const STN={'алматы':'Алматы 1','астана':'Астана-1','ак
 const ST={late:{t:'Задерживается',c:'var(--late)',o:0},today:{t:'Прибывает сегодня',c:'var(--go)',o:1},go:{t:'В пути',c:'var(--go)',o:2},soon:{t:'Ждёт отправки',c:'var(--wait)',o:3},
  wait:{t:'Ждёт забора',c:'var(--wait)',o:4},ek5:{t:'Принят на склад',c:'#5c7a29',o:6},gap:{t:'Нет отметки',c:'var(--gap)',o:5},pick:{t:'Забран',c:'var(--done)',o:6}};
 const DATA_FROM='2026-12-07';
+// Маршруты через Алматы (перегруз у РТС). sure — подтверждено; иначе бывает, не всегда.
+const VIA={'Актау|Астана':{via:'Алматы',sure:true,why:'прямого вагона нет, груз едет до Алматы и перегружается (Актау, 30.11; лист «Нормативы»). По реестру 2026 в пути: Актау → Алматы медиана 4 дня, Актау → Астана 6, перегруз в Алматы добавляет около 2 дней.'},
+ 'Астана|Актау':{via:'Алматы',sure:true,why:'по листу «Нормативы»: через Алматы, 1 + до 2 + 1. По реестру 2026 в пути: Алматы → Актау медиана 3 дня, Астана → Актау 6.'},
+ 'Атырау|Астана':{via:'Алматы',sure:false,why:'обычно идёт напрямую (по реестру 2026 Атырау → Астана медиана 4 дня, быстрее Атырау → Алматы). Бывает через Алматы: накладная 14803 от 07.11 (письмо РТС № 784: 12.11 в Алматы, 13.11 вагон не прицепили, 15.11 в Астану, итого 9 дней).'}};
 let B,D,G,HI,AR,R={},rows=[],fTo=null,fFrom=null,fSt=null,q='',openK=null,selW=null,limit=60;
 
 function where(tr,t){const r=R[tr.k];if(!r||tr.start==null)return null;const seq=r[3];let li=-1;if(tr.last>=0)li=seq.findIndex(s=>s[0]===tr.last);
@@ -196,7 +201,8 @@ function det(r){const hit=k=>q&&(k.toUpperCase().includes(q.toUpperCase().replac
   step('Прибытие по плану',r.exp!=null?dm(dS(r.exp))+(r.pexp!=null?' (РТС)':' (норматив)'):'—',r.st==='late'||r.st==='gap'?'bad':'')+
   step('Вагон приехал',r.arr?dm(r.arr):'нет отметки',r.arr?(r.lp>0||r.ln>0?'bad':'ok'):'')+step('Склад ЭК5',r.ek?dm(r.ek.t.slice(0,10))+(r.ekOk?'':' (?)'):'нет данных',r.ekOk?(r.arrD==null&&(r.lp>0||r.ln>0)?'bad':'ok'):'')+step('Офис забрал',r.pick?dm(r.pick):'нет отметки',r.pick?'ok':'');
  const lines=[];
- lines.push(['Направление',`${esc(r.from)} → ${esc(r.to)}`]);
+ const vi=VIA[r.from+'|'+r.to];
+ lines.push(['Направление',`${esc(r.from)} → ${vi?.sure?esc(vi.via)+' (перегруз) → ':''}${esc(r.to)}`+(vi?`<br><span class="mut">${vi.sure?'Маршрут через '+esc(vi.via)+': ':'Бывает через '+esc(vi.via)+': '}${esc(vi.why)}</span>`:'')]);
  if(r.places!=null||r.kg!=null)lines.push(['Груз',`${r.places!=null?r.places+' '+(r.places%10===1&&r.places%100!==11?'место':r.places%10>=2&&r.places%10<=4&&(r.places%100<10||r.places%100>=20)?'места':'мест'):''}${r.kg!=null?' · '+String(r.kg).replace('.',',')+' кг':''}`]);
  lines.push(['Отгрузка ЭК5',r.sh?.length?`<div class="chips">${r.sh.map(s=>`<span class="chip${hit(s)?' hit':''}">${esc(s)}</span>`).join('')}</div>`:'<span class="mut">не указана в реестре</span>']);
  lines.push([`Заказы${r.orders?.length?' ('+r.orders.length+')':''}`,r.orders?.length?`<div class="chips">${r.orders.map(s=>`<span class="chip${hit(s)?' hit':''}">${esc(s)}</span>`).join('')}</div>`:'<span class="mut">не указаны в реестре</span>']);
@@ -251,14 +257,14 @@ function map(){if(!B)return;const S=B.S,td=today();
   g+=`<polyline points="${L(pts)}" fill="none" stroke="${o.col}" stroke-width="${selW===w.wagon?6:4}" stroke-opacity="${on?.9:.2}" stroke-linejoin="round" stroke-linecap="round"/>`;});
  // направления: линия по рельсам, счётчик в пути и задержек
  const dirs={};filt(rows).filter(r=>['go','today','late','soon'].includes(r.st)&&td-r.h<=30).forEach(r=>{const k=r.from+'|'+r.to;(dirs[k]=dirs[k]||{f:r.from,t:r.to,n:0,late:0}).n++;if(r.st==='late')dirs[k].late++;});
- Object.values(dirs).forEach(d=>{const a=sIdx(d.f),b=sIdx(d.t);if(a<0||b<0)return;const pts=rail(a,b).map(i=>P(S[i][1],S[i][2]));
+ Object.values(dirs).forEach(d=>{const a=sIdx(d.f),b=sIdx(d.t);if(a<0||b<0)return;const v=VIA[d.f+'|'+d.t],m=v&&v.sure?sIdx(v.via):-1;const pts=(m>=0?rail(a,m).concat(rail(m,b).slice(1)):rail(a,b)).map(i=>P(S[i][1],S[i][2]));
   // сдвиг вправо по ходу движения, чтобы встречные направления не слипались
   const[x0,y0]=pts[0],[x1,y1]=pts[pts.length-1],len=Math.hypot(x1-x0,y1-y0)||1,ox=-(y1-y0)/len*4,oy=(x1-x0)/len*4;
   const sp=pts.map(([x,y])=>[x+ox,y+oy]);const col=d.late?'var(--late)':'var(--go)';  const on=(!fTo||fTo===d.t)&&(!fFrom||fFrom===d.f);
   g+=`<g data-dir="${esc(d.f)}|${esc(d.t)}" style="cursor:pointer" opacity="${on?1:.3}"><polyline points="${L(sp)}" fill="none" stroke="${col}" stroke-width="${Math.min(9,3+d.n*0.6).toFixed(1)}" stroke-opacity=".55" stroke-linejoin="round" stroke-linecap="round"/>
    <polyline points="${L(sp)}" fill="none" stroke="transparent" stroke-width="16"/>
-   <title>${esc(d.f)} → ${esc(d.t)}: в пути ${d.n}, задерживается ${d.late}</title></g>`;});
- $('dlist').innerHTML=Object.values(dirs).sort((x,y)=>y.n-x.n).map(d=>`<button class="pill" data-dir="${esc(d.f)}|${esc(d.t)}" aria-pressed="${fFrom===d.f&&fTo===d.t}" style="${d.late?'border-color:var(--late)':''}">${esc(d.f)} → ${esc(d.t)} <span class="n">${d.n}</span>${d.late?` <span style="color:var(--late)">задерж. ${d.late}</span>`:''}</button>`).join('')||'<span class="how">Сейчас в пути ничего нет.</span>';
+   <title>${esc(d.f)} → ${esc(d.t)}${m>=0?' через '+esc(v.via):''}: в пути ${d.n}, задерживается ${d.late}</title></g>`;});
+ $('dlist').innerHTML=Object.values(dirs).sort((x,y)=>y.n-x.n).map(d=>`<button class="pill" data-dir="${esc(d.f)}|${esc(d.t)}" aria-pressed="${fFrom===d.f&&fTo===d.t}" style="${d.late?'border-color:var(--late)':''}">${esc(d.f)} → ${VIA[d.f+'|'+d.t]?.sure?esc(VIA[d.f+'|'+d.t].via)+' → ':''}${esc(d.t)} <span class="n">${d.n}</span>${d.late?` <span style="color:var(--late)">задерж. ${d.late}</span>`:''}</button>`).join('')||'<span class="how">Сейчас в пути ничего нет.</span>';
  // города назначения: сколько едет
  const inb={};filt(rows).filter(r=>['go','today','late','soon'].includes(r.st)&&td-r.h<=30).forEach(r=>{const k=r.to;(inb[k]=inb[k]||{n:0,late:0}).n++;if(r.st==='late')inb[k].late++;});
  Object.entries(inb).forEach(([c,v])=>{const s=S.find(x=>x[0]===STN[cn(c)]);if(!s)return;const[x,y]=P(s[1],s[2]);const rr=Math.min(26,12+Math.sqrt(v.n)*3);
