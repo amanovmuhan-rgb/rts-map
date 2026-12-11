@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Выгрузка истории из реестра РТС в registry.json для табло rts-map.
 
+С 11.12.2026 реестр — Google Таблица: registry.json пишет GitHub Action (.github/workflows/registry.yml)
+через tools/registry_from_sheet.py, который использует логику этого файла. Запуск с xlsx — только запасной.
+
 Запуск на компьютере, где есть реестр (облако только читается, файл скачивается заранее):
   cloud_dav.py get "/Авиа ЖД/РТС/Реестр РТС 2026.xlsx" reestr.xlsx
   python registry_export.py reestr.xlsx            # пишет registry.json рядом со скриптом
