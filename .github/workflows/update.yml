@@ -1,0 +1,27 @@
+name: Обновление табло
+on:
+  schedule:
+    - cron: '17 3 * * *'   # 08:17 по Алматы; GitHub может запустить с опозданием до часа
+  workflow_dispatch: {}    # ручной запуск: вкладка Actions → «Обновление табло» → Run workflow
+permissions:
+  contents: write
+concurrency: tablo
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Обновить data.json по табло КТЖ
+        run: python3 rts_tablo.py | tee run.log
+      - name: Коммит, если данные изменились
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.json base.json
+          if git diff --cached --quiet; then echo "без изменений"; exit 0; fi
+          git commit -m "Автообновление табло $(TZ=Asia/Almaty date '+%d.%m %H:%M')"
+          git push
