@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Выгрузка истории из реестра РТС в registry.json для табло rts-map.
+
+Запуск на компьютере, где есть реестр (облако только читается, файл скачивается заранее):
+  cloud_dav.py get "/Авиа ЖД/РТС/Реестр РТС 2026.xlsx" reestr.xlsx
+  python registry_export.py reestr.xlsx            # пишет registry.json рядом со скриптом
+  python registry_export.py reestr.xlsx --check    # только отчёт, без записи
+
+Страница публичная, поэтому в registry.json попадают ТОЛЬКО: дата сдачи (A), откуда (B), куда (C),
+накладная РТС (D), приезд вагона (J), норматив в пути. Остальные столбцы (заказы, комментарии,
+вес, стоимость, имена) не читаются вовсе.
+
+Норматив: лист «Нормативы», столбец G действует для сдач с даты в F, иначе столбец C.
+Строка норматива ищется по паре «откуда/куда» в первых столбцах листа. Для сверки читается
+и посчитанное реестром значение P: расхождения печатаются в отчёт, на странице показывается
+норматив с листа «Нормативы».
+Только стандартная библиотека Python 3.8+ (xlsx читается как zip/XML, файл не меняется).
+"""
+import sys, re, json, zipfile, datetime as dt
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+NS = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
+      'r': 'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+      'p': 'http://schemas.openxmlformats.org/package/2006/relationships'}
+DIR = Path(__file__).resolve().parent
+EPOCH = dt.date(1899, 12, 30)
+
+
+def col_idx(ref):
+    n = 0
+    for ch in re.match(r'[A-Z]+', ref).group():
+        n = n * 26 + ord(ch) - 64
+    return n
+
+
+def read_sheets(path, names):
+    """{имя листа: {номер строки: {буква столбца: значение}}} для нужных листов."""
+    z = zipfile.ZipFile(path)
+    ss = []
+    if 'xl/sharedStrings.xml' in z.namelist():
+        for si in ET.fromstring(z.read('xl/sharedStrings.xml')).findall('m:si', NS):
+            ss.append(''.join(t.text or '' for t in si.iter('{%s}t' % NS['m'])))
+    wb = ET.fromstring(z.read('xl/workbook.xml'))
+    rels = {r.get('Id'): r.get('Target') for r in ET.fromstring(z.read('xl/_rels/workbook.xml.rels')).findall('p:Relationship', NS)}
+    out = {}
+    for sh in wb.find('m:sheets', NS):
+        name = sh.get('name')
+        if name not in names:
+            continue
+        target = rels[sh.get('{%s}id' % NS['r'])].lstrip('/')
+        target = target if target.startswith('xl/') else 'xl/' + target
+        rows = {}
+        for row in ET.fromstring(z.read(target)).iter('{%s}row' % NS['m']):
+            cells = {}
+            for c in row.findall('m:c', NS):
+                ref, t = c.get('r'), c.get('t')
+                v = c.find('m:v', NS)
+                if t == 'inlineStr':
+                    val = ''.join(x.text or '' for x in c.iter('{%s}t' % NS['m']))
+                elif v is None:
+                    continue
+                elif t == 's':
+                    val = ss[int(v.text)]
+                elif t in ('str', 'e'):
+                    val = v.text
+                elif t == 'b':
+                    val = v.text == '1'
+                else:
+                    try:
+                        val = float(v.text)
+                    except (TypeError, ValueError):
+                        val = v.text
+                cells[re.match(r'[A-Z]+', ref).group()] = val
+            rows[int(row.get('r'))] = cells
+        out[name] = rows
+    missing = set(names) - set(out)
+    if missing:
+        sys.exit(f'ОШИБКА: в файле нет листов: {", ".join(missing)}')
+    return out
+
+
+def as_date(v):
+    """Дата из ячейки: число Excel, ISO или ДД.ММ.ГГГГ. Иначе None."""
+    if isinstance(v, float) and 30000 < v < 80000:
+        return EPOCH + dt.timedelta(days=int(v))
+    if isinstance(v, str):
+        s = v.strip()
+        m = re.fullmatch(r'(\d{1,2})\.(\d{1,2})\.(\d{2,4})(?:\s.*)?', s)
+        if m:
+            d, mo, y = map(int, m.groups())
+            try:
+                return dt.date(y + 2000 if y < 100 else y, mo, d)
+            except ValueError:
+                return None
+        m = re.fullmatch(r'(\d{4})-(\d{2})-(\d{2}).*', s)
+        if m:
+            try:
+                return dt.date(*map(int, m.groups()))
+            except ValueError:
+                return None
+    return None
+
+
+def as_num(v):
+    if isinstance(v, float):
+        return v
+    if isinstance(v, str):
+        try:
+            return float(v.replace(',', '.').strip())
+        except ValueError:
+            return None
+    return None
+
+
+def city(s):
+    return re.sub(r'\s+', ' ', str(s or '')).strip().lower().replace('ё', 'е')
+
+
+def load_norms(rows):
+    """Строки листа «Нормативы»: (текст первых столбцов, C, F, G)."""
+    norms = []
+    for r, c in sorted(rows.items()):
+        base = as_num(c.get('C'))
+        if base is None:
+            continue
+        keys = [city(c.get(k)) for k in ('A', 'B') if isinstance(c.get(k), str) and c.get(k).strip()]
+        if not keys:
+            continue
+        norms.append({'row': r, 'keys': keys, 'C': base, 'F': as_date(c.get('F')), 'G': as_num(c.get('G'))})
+    return norms
+
+
+def find_norm(norms, frm, to):
+    f, t = city(frm), city(to)
+    hits = []
+    for n in norms:
+        k = n['keys']
+        if len(k) >= 2 and k[0] == f and k[1] == t:
+            hits.append(n)
+        elif len(k) == 1 and f in k[0] and t in k[0] and k[0].find(f) < k[0].find(t):
+            hits.append(n)                                  # «Алматы → Актау» одной ячейкой
+    return hits[0] if len(hits) == 1 else None
+
+
+def main(argv):
+    if not argv or argv[0].startswith('--'):
+        sys.exit(__doc__)
+    check = '--check' in argv
+    sh = read_sheets(argv[0], ['Реестр', 'Нормативы'])
+    norms = load_norms(sh['Нормативы'])
+    out, no_norm, diff_p, bad_j = [], [], [], []
+    for r, c in sorted(sh['Реестр'].items()):
+        a = as_date(c.get('A'))
+        if not a or not c.get('B') or not c.get('C'):
+            continue                                        # заголовок или пустая строка
+        awb = c.get('D')
+        awb = str(int(awb)) if isinstance(awb, float) else (str(awb).strip() if awb is not None else '')
+        j = as_date(c.get('J'))
+        if c.get('J') not in (None, '') and not j:
+            bad_j.append(r)                                 # в J не дата: на странице как «не внесён»
+        n = find_norm(norms, c['B'], c['C'])
+        if n:
+            use_g = n['F'] and n['G'] is not None and a >= n['F']
+            norm, src = (n['G'], f'Нормативы G{n["row"]} (с {n["F"]:%d.%m.%Y})') if use_g else (n['C'], f'Нормативы C{n["row"]}')
+        else:
+            norm, src = None, None
+            no_norm.append(f'{r}: {c["B"]} → {c["C"]}')
+        p = as_num(c.get('P'))
+        if norm is not None and p is not None and abs(norm - p) > 0.01:
+            diff_p.append(f'строка {r} ({c["B"]} → {c["C"]}, сдача {a:%d.%m}): Нормативы {norm:g}, P {p:g}')
+        out.append({'row': r, 'hand': a.isoformat(), 'from': str(c['B']).strip(), 'to': str(c['C']).strip(),
+                    'awb': awb, 'arr': j.isoformat() if j else None,
+                    'norm': norm, 'norm_src': src, 'p': p})
+
+    print(f'Строк реестра: {len(out)}, с датой приезда: {sum(1 for x in out if x["arr"])}')
+    by_m = {}
+    for x in out:
+        m = x['hand'][:7]
+        by_m.setdefault(m, [0, 0])
+        by_m[m][0] += 1
+        by_m[m][1] += x['arr'] is None
+    for m, (n, e) in sorted(by_m.items()):
+        print(f'  сдача {m}: {n} накладных, приезд не внесён {e}')
+    if no_norm:
+        print(f'! Норматив не найден на листе «Нормативы» ({len(no_norm)}): ' + '; '.join(no_norm[:10]))
+    if diff_p:
+        print(f'! РАСХОЖДЕНИЕ норматива с P ({len(diff_p)}):')
+        for s in diff_p[:20]:
+            print('   ' + s)
+    if bad_j:
+        print(f'! В J не дата, строки: {bad_j[:20]}')
+    if check:
+        print('--check: registry.json не записан')
+        return
+    data = {'made': dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%MZ'),
+            'src': 'Реестр РТС 2026.xlsx, лист «Реестр» A,B,C,D,J и лист «Нормативы» C,F,G',
+            'rows': out}
+    (DIR / 'registry.json').write_text(json.dumps(data, ensure_ascii=False, indent=0), 'utf-8')
+    print('registry.json записан')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

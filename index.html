@@ -46,6 +46,20 @@ h2{font-size:22px;margin:0 0 14px;font-weight:800}
 .list .d{font-weight:800;white-space:nowrap}.list .r{color:var(--mut);font-size:14px;white-space:nowrap}
 .how{color:var(--mut);font-size:15px;max-width:75ch}.how li{margin:4px 0}
 .empty{color:var(--mut)}
+.seg{display:inline-flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.seg button{font:600 14px "Golos Text",sans-serif;padding:6px 14px;border-radius:18px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.seg button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:0 0 12px}
+.kpi{background:var(--card);border-radius:14px;padding:12px 14px}.kpi b{display:block;font-size:28px;line-height:1.1;font-weight:800}.kpi span{font-size:14px;color:var(--mut)}
+.avg{font-size:15px;margin:0 0 14px}.avg span{white-space:nowrap;margin-right:16px}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table.h{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+table.h th{text-align:left;font-weight:600;color:var(--mut);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--card);position:sticky;top:0}
+table.h td{padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.h tr:last-child td{border-bottom:0}
+.ok{color:#2f7d32;font-weight:600}.late{color:var(--warn);font-weight:600}
+h3{font-size:17px;margin:18px 0 8px}
 @media(max-width:600px){.list li{grid-template-columns:4.5em minmax(0,1fr)}.list .r{grid-column:2}.city{font-size:12px}}
 @media(prefers-reduced-motion:no-preference){.bar b{transition:left .6s ease}}
 </style></head>
@@ -55,11 +69,17 @@ h2{font-size:22px;margin:0 0 14px;font-weight:800}
 <div class="band"><h2>На карте</h2><p class="how" style="margin:0 0 6px">Нажмите на карточку, и её маршрут выделится. Жёлтая точка показывает, где поезд сейчас по расчёту.</p><div class="fig"><svg id="map" viewBox="0 0 1000 560" role="img" aria-label="Карта Казахстана с маршрутами поездов"></svg></div></div>
 <div class="band" id="planb"><h2>В пути по плану РТС</h2><p class="how" style="margin:0 0 8px">Поезд РТС не указал, поэтому на карте этих отправок нет. Дата прибытия из плана РТС.</p><ul class="list" id="plan"></ul></div>
 <div class="band"><h2>Скоро отправятся</h2><ul class="list" id="soon"></ul></div>
+<div class="band" id="histb"><h2>История: приехавшие вагоны</h2>
+<div class="seg" role="group" aria-label="Период" id="seg"><button data-p="y">Вчера</button><button data-p="w">7 дней</button><button data-p="m" aria-pressed="true">Текущий месяц</button><button data-p="pm">Прошлый месяц</button></div>
+<div id="hist"><p class="empty">История появится после первой выгрузки реестра РТС.</p></div></div>
 <div class="band"><h2>Как читать</h2><ul class="how">
 <li>Время прибытия считается по графику КТЖ с учётом опоздания на момент обновления. Если поезд задержится позже, время поменяется при следующем обновлении.</li>
 <li>Отметка «поезд уточняется» значит, что РТС ещё не подтвердил, каким поездом идёт вагон.</li>
 <li>Вагон приходит на станцию вместе с поездом. Выдача у РТС после выгрузки, обычно после 14:00 того же дня.</li>
 <li>Получение груза подтверждает офис-получатель, а не эта страница.</li>
+<li>История: накладные из реестра РТС, у которых внесён приезд вагона. Дни в пути = приезд − сдача. «В срок», если дней не больше норматива с листа «Нормативы» реестра (новый норматив — для сдач с даты его действия).</li>
+<li>«Приезд не внесён»: по нормативу вагон уже должен был приехать в этот период, а дата приезда в реестре пустая. В «в срок» и средние дни такие не входят.</li>
+<li>Вагон, поезд и выезд показываются, если накладная привязана к вагону из сводки РТС; иначе прочерк.</li>
 <li id="src"></li></ul></div>
 <script>
 {
@@ -109,6 +129,31 @@ function draw(){
  const soon=D.wagons.map(w=>({w,x:info(w)})).filter(o=>o.x&&o.x.wait).concat(D.wagons.filter(w=>!w.k&&!w.plan_arr&&w.date>=new Date(Date.now()+5*3600000).toISOString().slice(0,10)).map(w=>({w,x:null})));
  $('soon').innerHTML=soon.length?soon.map(({w,x})=>`<li><span class="d">${esc(dd(w.date))}</span><span>${esc(x?x.from+' → '+x.to:w.dir)} · вагон ${esc(w.wagon)}${w.flag?' · <span style="color:var(--warn)">поезд уточняется</span>':''}</span><span class="r">${x?'отправление '+esc(tm(x.p.abs[0][2]))+', прибытие ≈ '+esc(tm(x.t1)):'поезд по графику РТС'}</span></li>`).join(''):'<li class="empty">Нет данных о ближайших отправках.</li>';
 }
+let G=null,HI=null,per='m';
+const dI=s=>Date.parse(s+'T00:00:00Z')/864e5,dS=n=>new Date(n*864e5).toISOString().slice(0,10),dm=s=>s?s.slice(8,10)+'.'+s.slice(5,7):'—';
+function range(p){const t=dI(new Date(Date.now()+5*36e5).toISOString().slice(0,10)),d=new Date(t*864e5),y=d.getUTCFullYear(),m=d.getUTCMonth();
+ if(p==='y')return[t-1,t-1,'вчера'];if(p==='w')return[t-7,t-1,'7 дней'];
+ if(p==='m')return[Date.UTC(y,m,1)/864e5,t,'текущий месяц'];return[Date.UTC(y,m-1,1)/864e5,Date.UTC(y,m,1)/864e5-1,'прошлый месяц'];}
+const nA=s=>String(s??'').replace(/^0+/,'');
+function hist(){if(!G||!G.rows)return;const[a,b,lbl]=range(per);
+ const wag={};Object.values(HI?.wagons||{}).forEach(h=>{if(h.awb)wag[nA(h.awb)]=h});(D.wagons||[]).forEach(w=>{if(w.awb&&!wag[nA(w.awb)])wag[nA(w.awb)]={wagon:w.wagon,train:w.k?w.k.split('|')[0]:null}});
+ const rows=G.rows.map(r=>{const h=wag[nA(r.awb)]||{};const days=r.arr?dI(r.arr)-dI(r.hand):null;const late=days!=null&&r.norm!=null?days-r.norm:null;
+  return{...r,h,days,late,due:r.norm!=null?dI(r.hand)+Math.ceil(r.norm):dI(r.hand)}});
+ const got=rows.filter(r=>r.arr&&dI(r.arr)>=a&&dI(r.arr)<=b).sort((x,y)=>x.arr<y.arr?1:-1);
+ const td=dI(new Date(Date.now()+5*36e5).toISOString().slice(0,10));const miss=rows.filter(r=>!r.arr&&r.due>=a&&r.due<=Math.min(b,td-1)).sort((x,y)=>x.hand<y.hand?1:-1);
+ const rated=got.filter(r=>r.late!=null),ok=rated.filter(r=>r.late<=0).length;
+ const by={};got.forEach(r=>{const k=r.from+' → '+r.to;(by[k]=by[k]||[]).push(r.days)});
+ const f1=x=>(Math.round(x*10)/10).toString().replace('.',',');
+ const st=r=>r.late==null?'<span>норматив не найден</span>':r.late<=0?'<span class="ok">в срок</span>':`<span class="late">опоздал на ${r.late} дн.</span>`;
+ const dep=h=>h.dep_fact?dm(h.dep_fact.slice(0,10))+' '+h.dep_fact.slice(11,16):h.dep_plan?dm(h.dep_plan.slice(0,10))+' (график)':'—';
+ const tr=r=>`<tr><td>${esc(r.from)} → ${esc(r.to)}</td><td>${esc(r.h.wagon||'—')}</td><td>${esc(r.h.train||'—')}</td><td>${esc(r.awb||'—')}</td><td>${dm(r.hand)}</td><td>${esc(dep(r.h))}</td><td>${dm(r.arr)}</td><td>${r.days??'—'}</td><td>${r.norm??'—'}</td><td>${r.arr?st(r):'—'}</td></tr>`;
+ const head='<tr><th>Направление</th><th>Вагон</th><th>Поезд</th><th>Накладная</th><th>Сдача</th><th>Выезд</th><th>Приезд</th><th>Дней</th><th>Норматив</th><th>Итог</th></tr>';
+ $('hist').innerHTML=`<div class="kpis"><div class="kpi"><b>${got.length}</b><span>приехало за ${esc(lbl)}</span></div><div class="kpi"><b>${ok}${rated.length?` <small style="font-size:16px;font-weight:600">(${Math.round(ok/rated.length*100)}%)</small>`:''}</b><span>в срок</span></div><div class="kpi"><b>${rated.length-ok}</b><span>с опозданием</span></div><div class="kpi"><b>${miss.length}</b><span>приезд не внесён</span></div></div>`+
+  (Object.keys(by).length?`<p class="avg"><strong>В среднем в пути:</strong> ${Object.entries(by).sort((x,y)=>y[1].length-x[1].length).map(([k,v])=>`<span>${esc(k)} — ${f1(v.reduce((s,x)=>s+x,0)/v.length)} дн. (${v.length})</span>`).join(' ')}</p>`:'')+
+  (got.length?`<div class="tw"><table class="h">${head}${got.map(tr).join('')}</table></div>`:`<p class="empty">За ${esc(lbl)} приехавших вагонов в реестре нет.</p>`)+
+  (miss.length?`<h3>Приезд не внесён: ${miss.length}</h3><div class="tw"><table class="h">${head}${miss.map(tr).join('')}</table></div>`:'')+
+  `<p class="how" style="margin-top:10px">Реестр РТС выгружен ${esc(tm(Math.round((Date.parse(G.made)-T0)/60000)))} (Алматы).</p>`;}
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{per=b.dataset.p;document.querySelectorAll('#seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));hist()});
 function base(){const S=B.S;const kz=B.KZ.map(r=>'M'+r.map(([lon,lat])=>P(lat,lon).map(v=>v.toFixed(1)).join(',')).join('L')+'Z').join('');
  const rails=B.E.map(([a,b])=>{const p=P(S[a][1],S[a][2]),q=P(S[b][1],S[b][2]);return`M${p[0].toFixed(1)},${p[1].toFixed(1)}L${q[0].toFixed(1)},${q[1].toFixed(1)}`}).join('');
  const cities=['Алматы 1','Астана-1','Актобе','Атырау','Мангыстау','Бейнеу','Уральск','Шымкент','Кызылорда','Караганды','Костанай','Петропавловск','Павлодар','Семей','Кандыагаш','Тараз','Балхаш I'];
@@ -119,7 +164,9 @@ function base(){const S=B.S;const kz=B.KZ.map(r=>'M'+r.map(([lon,lat])=>P(lat,lo
  const mm=Math.round((Date.parse(D.made)-T0)/60000);const age=(Date.now()-Date.parse(D.made))/36e5;
  $('upd').textContent=`Данные КТЖ на ${tm(mm)} (Алматы). Время прибытия расчётное.`+(age>30?' Данные старше суток, могут быть неточны.':'')+(D.fail?` По ${D.fail} ${D.fail===1?'поезду':'поездам'} свежих данных нет, показан прежний расчёт.`:'');
  $('src').textContent='Источники: онлайн-табло КТЖ tablo-railways.kz (график и опоздания), сводки РТС (какой вагон каким поездом).';
- base();draw();setInterval(draw,60000);})();
+ base();draw();setInterval(draw,60000);
+ try{[G,HI]=await Promise.all([fetch('registry.json').then(r=>r.ok?r.json():null),fetch('history.json').then(r=>r.ok?r.json():null)]);}catch(e){}
+ hist();})();
 }
 </script>
 </body>
