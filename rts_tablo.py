@@ -12,6 +12,9 @@
 Что делает сам: по каждому вагону с привязанным поездом берёт рейс с tablo-railways.kz,
 пишет последнюю пройденную станцию, опоздание, состояние, GPS. Для вагонов без поезда
 печатает кандидатов, но сам не привязывает: какой поезд, подтверждает РТС.
+
+Время: берётся как его пишет табло, без поправки на часовой пояс станции (так собран
+base.json; у поездов из России пометки gmt в API противоречивы).
 Только стандартная библиотека Python 3.8+.
 """
 import json, sys, re, datetime as dt, urllib.request, urllib.parse
@@ -19,9 +22,8 @@ from pathlib import Path
 
 API = 'https://tablo-railways.kz/api/'
 DIR = Path(__file__).resolve().parent
-T0 = dt.datetime(2026, 12, 1)          # точка отсчёта минут, Алматы (GMT+5), как в index.html
-ALIAS = {'Актау': ['Мангыстау'], 'Алматы': ['Алматы 1', 'Алматы 2'], 'Астана': ['Астана-1', 'Нурлы жол'],
-         'Актобе': ['Актобе'], 'Петропавловск': ['Петропавловск'], 'Атырау': ['Атырау'], 'Уральск': ['Уральск']}
+T0 = dt.datetime(2026, 12, 1)          # точка отсчёта минут, как в index.html
+ALIAS = {'Актау': ['Мангыстау'], 'Алматы': ['Алматы 1', 'Алматы 2'], 'Астана': ['Астана-1', 'Нурлы жол']}
 
 
 def get(path, **params):
@@ -31,17 +33,19 @@ def get(path, **params):
         return json.load(r)
 
 
-def mins(s, gmt='GMT+5'):
-    """ISO-время станции -> минуты от T0 по времени Алматы."""
+def mins(s):
+    """ISO-время табло -> минуты от T0 (без поправки на gmt, как в base.json)."""
     if not s:
         return None
-    off = int(gmt[3:] or 0) if gmt and gmt.startswith('GMT') else 5
-    t = dt.datetime.fromisoformat(s[:19])
-    return int((t - T0).total_seconds() // 60) + (5 - off) * 60
+    return int((dt.datetime.fromisoformat(s[:19]) - T0).total_seconds() // 60)
 
 
 def alm_now():
     return dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=5)
+
+
+def now_min():
+    return mins(alm_now().strftime('%Y-%m-%dT%H:%M:%S'))
 
 
 def norm(code):
@@ -68,24 +72,43 @@ def key_of(t):
     return f"{t['code']}|{t['startStation']} — {t['finishStation']}"
 
 
-def ensure_route(B, trip):
-    """Добавить в base.json маршрут и станции, если такого поезда там ещё нет."""
-    k = key_of(trip)
-    if k in B['routes']:
-        return False
+def start_of(trip):
+    return mins(trip['stations'][0].get('departurePlan') or trip['startDt'])
+
+
+def build_seq(B, trip, add):
+    """seq маршрута по ответу trip-new. add=True: недостающие станции добавить в S."""
     idx = {s[0]: i for i, s in enumerate(B['S'])}
     st = trip['stations']
-    s0 = mins(st[0].get('departurePlan'), st[0].get('gmt'))
+    s0 = start_of(trip)
     seq = []
     for s in st:
         if s.get('latitude') is None:
             continue                      # без координат станцию не рисуем, как в старых маршрутах
         if s['name'] not in idx:
+            if not add:
+                continue
             B['S'].append([s['name'], round(s['latitude'], 2), round(s['longitude'], 2)])
             idx[s['name']] = len(B['S']) - 1
-        a = mins(s.get('arrivePlan'), s.get('gmt'))
-        d = mins(s.get('departurePlan'), s.get('gmt'))
+        a, d = mins(s.get('arrivePlan')), mins(s.get('departurePlan'))
         seq.append([idx[s['name']], None if a is None else a - s0, None if d is None else d - s0])
+    return seq
+
+
+def ensure_route(B, trip, notes):
+    """Добавить маршрут в base.json, если его нет; если есть и график КТЖ изменился — предупредить."""
+    k = key_of(trip)
+    if k in B['routes']:
+        if build_seq(B, trip, add=False) != B['routes'][k][3]:
+            msg = f'{k}: график на табло отличается от base.json (смена расписания?) — проверить маршрут'
+            if msg not in notes:
+                notes.append(msg)
+                print('  ! ' + msg)
+        return False
+    seq = build_seq(B, trip, add=True)
+    times = [x for p in seq for x in p[1:] if x is not None]
+    if times != sorted(times):
+        raise ValueError(f'{k}: время в графике идёт назад, маршрут не добавлен')
     edges = {tuple(sorted(e)) for e in B['E']}
     for x, y in zip(seq, seq[1:]):
         edges.add(tuple(sorted((x[0], y[0]))))
@@ -94,35 +117,47 @@ def ensure_route(B, trip):
     return True
 
 
-def trip_row(B, trip, tracker):
+def station_delay(s):
+    """Опоздание, которое страница прибавит к отправлению со станции.
+    delayDeparture у табло бывает мусорным (отправление не зафиксировано, факт = прибытию,
+    сильный минус), поэтому: нет отправления или оно совпало с прибытием -> опоздание прибытия;
+    иначе отправление, но не раньше, чем позволяет прибытие с опережением."""
+    arr = s.get('delay') or 0
+    if not s.get('departureFact'):
+        return arr
+    if s.get('arriveFact'):
+        a = dt.datetime.fromisoformat(s['arriveFact'][:19])
+        d = dt.datetime.fromisoformat(s['departureFact'][:19])
+        if (d - a).total_seconds() < 60:
+            return arr
+    return max(s.get('delayDeparture') or 0, min(arr, 0))
+
+
+def trip_row(B, trip):
     """Строка trips для data.json по ответу /api/trip-new."""
-    idx = {s[0]: i for i, s in enumerate(B['S'])}
-    st = trip['stations']
-    start = mins(st[0].get('departurePlan'), st[0].get('gmt'))
+    k = key_of(trip)
+    idx = {B['S'][p[0]][0]: p[0] for p in B['routes'][k][3]}   # только станции этого маршрута
     last, delay = -1, 0
-    for s in st:
-        if s.get('state') == 'traversed':   # у конечной бывает arriveFact = прогноз, state=following
-            if s['name'] in idx:
-                last = idx[s['name']]
-                delay = s.get('delayDeparture') if s.get('departureFact') else s.get('delay')
-                delay = delay or 0
+    for s in trip['stations']:
+        if s.get('state') == 'traversed' and (s.get('arriveFact') or s.get('departureFact')) and s['name'] in idx:
+            last, delay = idx[s['name']], station_delay(s)
     gps = None
-    if tracker:
+    if trip.get('trackerExists'):
         try:
             c = get('track', id=trip['id'])['content']['features'][-1]['geometry']['coordinates'][-1]
             gps = [round(c[0], 3), round(c[1], 3)]
         except Exception:
             pass
-    return {'k': key_of(trip), 'start': start, 'st': trip['state'], 'last': last, 'delay': delay,
-            'gps': gps, 'at': alm_now().strftime('%m-%dT%H:%M'), 'trk': int(bool(tracker)), 'id': trip['id']}
+    return {'k': k, 'start': start_of(trip), 'st': trip['state'], 'last': last, 'delay': delay,
+            'gps': gps, 'at': alm_now().strftime('%m-%dT%H:%M'), 'trk': int(bool(trip.get('trackerExists'))),
+            'id': trip['id']}
 
 
 def find_trip(tb, B, k, start, now_m, extra=()):
     """Найти рейс по ключу маршрута и минуте отправления.
     Табло станции отдаёт лишь ближайшие поезда, поэтому смотрим станции,
     к которым поезд подходит сейчас по графику, затем конец, начало и выгрузку."""
-    code, title = k.split('|', 1)
-    a, b = title.split(' — ')
+    a, b = k.split('|', 1)[1].split(' — ')
     names = []
     route = B['routes'].get(k)
     if route:
@@ -131,7 +166,7 @@ def find_trip(tb, B, k, start, now_m, extra=()):
     names += [b, a, *extra]
     for name in dict.fromkeys(names):
         for t in tb.trips_at(name):
-            if key_of(t) == k and mins(t['startDt'], t.get('startGmt')) == start:
+            if key_of(t) == k and mins(t['startDt']) == start:
                 return t
     return None
 
@@ -140,7 +175,7 @@ def candidates(tb, w):
     codes = {norm(c) for c in re.findall(r'\d+', w.get('rts') or '')}
     if not codes:
         return []
-    cities = [c.strip() for c in re.split(r'→|–|—|\+|-', w['dir']) if c.strip()]
+    cities = [c.strip() for c in re.split(r'→|–|—|\+| - ', w['dir']) if c.strip()]
     names = [n for c in cities for n in ALIAS.get(c, [c])]
     day = dt.date.fromisoformat(w['date'])
     seen, out = set(), []
@@ -153,73 +188,107 @@ def candidates(tb, w):
     return out
 
 
+def schedule_row(k, start, o):
+    """Строка без свежих данных: прежняя, а если её нет — только по графику."""
+    if o:
+        return o
+    return {'k': k, 'start': start, 'st': 'schedule', 'last': -1, 'delay': 0, 'gps': None,
+            'at': None, 'trk': 0, 'id': None}
+
+
+def die(msg):
+    print('ОШИБКА: ' + msg)
+    sys.exit(1)
+
+
 def main(argv):
     check = '--check' in argv
     D = json.loads((DIR / 'data.json').read_text('utf-8'))
     B = json.loads((DIR / 'base.json').read_text('utf-8'))
-    base_changed = False
+    base_changed, notes = False, []
 
     if '--add' in argv:
-        date, d, wagon, rts = argv[argv.index('--add') + 1].split(';')
-        D['wagons'].append({'date': date.strip(), 'dir': d.strip(), 'wagon': wagon.strip(), 'rts': rts.strip(),
+        parts = [p.strip() for p in argv[argv.index('--add') + 1].split(';')]
+        if len(parts) != 4:
+            die('--add ждёт "дата;направление;вагон;поезда РТС"')
+        date, d, wagon, rts = parts
+        try:
+            dt.date.fromisoformat(date)
+        except ValueError:
+            die(f'дата {date!r}: нужен формат ГГГГ-ММ-ДД')
+        if any(w['wagon'] == wagon and w['date'] == date for w in D['wagons']):
+            die(f'вагон {wagon} от {date} уже есть')
+        D['wagons'].append({'date': date, 'dir': d, 'wagon': wagon, 'rts': rts,
                             'k': None, 'start': None, 'stop': None, 'status': 'по сводке РТС',
                             'flag': 'уточняется', 'note': '', 'awb': None, 'plan_arr': None})
-        print(f'+ вагон {wagon.strip()} добавлен')
+        print(f'+ вагон {wagon} от {date}')
 
     tb = Tablo()
+    ids = {}                                  # (k, start) -> id рейса, известный из --link
 
     if '--link' in argv:
         i = argv.index('--link')
+        if len(argv) < i + 4:
+            die('--link ждёт: ВАГОН ID_РЕЙСА СТАНЦИЯ_ВЫГРУЗКИ')
         wagon, tid, stop = argv[i + 1], argv[i + 2], argv[i + 3]
+        ws = [w for w in D['wagons'] if w['wagon'] == wagon]
+        if len(ws) != 1:
+            die(f'вагон {wagon}: найдено {len(ws)}, нужно ровно один')
         trip = get('trip-new', id=tid)
-        base_changed |= ensure_route(B, trip)
-        for w in D['wagons']:
-            if w['wagon'] == wagon:
-                w['k'], w['start'], w['stop'] = key_of(trip), mins(trip['stations'][0]['departurePlan'], trip['stations'][0].get('gmt')), stop
-                print(f"= вагон {wagon} -> {w['k']}, отправление {trip['startDt'][:16]}, выгрузка {stop}")
+        names = [s['name'] for s in trip['stations']]
+        if stop not in names:
+            die(f'станции {stop!r} нет в рейсе {key_of(trip)}. Станции: ' + ', '.join(names))
+        base_changed |= ensure_route(B, trip, notes)
+        w = ws[0]
+        w['k'], w['start'], w['stop'], w['flag'] = key_of(trip), start_of(trip), stop, None
+        ids[(w['k'], w['start'])] = tid
+        print(f"= вагон {wagon} -> {w['k']}, отправление {trip['startDt'][:16]}, выгрузка {stop}")
+        print(f"  проверьте направление: в сводке РТС «{w['dir']}»")
 
     old = {(t['k'], t['start']): t for t in D['trips']}
-    new, fail, notes = [], 0, []
-    need = []
-    for w in D['wagons']:
-        if w.get('k') and w.get('start') is not None and (w['k'], w['start']) not in need:
-            need.append((w['k'], w['start']))
-    now_m = mins(alm_now().strftime('%Y-%m-%dT%H:%M:%S'))
+    new, fail = [], 0
+    need = list(dict.fromkeys((w['k'], w['start']) for w in D['wagons'] if w.get('k') and w.get('start') is not None))
+    now_m = now_min()
     for k, start in need:
         o = old.get((k, start), {})
         stop = next((w['stop'] for w in D['wagons'] if w.get('k') == k and w.get('start') == start), None)
         try:
-            tid = o.get('id') or (find_trip(tb, B, k, start, now_m, [stop] if stop else []) or {}).get('id')
+            tid = ids.get((k, start)) or o.get('id') or (find_trip(tb, B, k, start, now_m, [stop] if stop else []) or {}).get('id')
             if not tid:
                 raise LookupError('рейс не найден на табло')
             trip = get('trip-new', id=tid)
-            base_changed |= ensure_route(B, trip)
-            row = trip_row(B, trip, trip.get('trackerExists'))
+            if key_of(trip) != k or start_of(trip) != start:
+                raise LookupError(f'id {tid} ведёт на другой рейс')
+            base_changed |= ensure_route(B, trip, notes)
+            row = trip_row(B, trip)
             new.append(row)
             print(f"  {k} {trip['startDt'][:16]}: {row['st']}, опоздание {row['delay']} мин")
         except Exception as e:
+            new.append(schedule_row(k, start, o))
             route = B['routes'].get(k)
-            end = start + (route[3][-1][1] or 0) if route else None
-            if o:
-                new.append(o)                 # оставляем прежние данные
+            end = start + (route[3][-1][1] or 0) + max(o.get('delay', 0), 0) + 360 if route else None
             if end is not None and end < now_m:
-                print(f'  {k} старт {start}: по графику уже прибыл, табло его не отдаёт — данные оставлены прежние')
+                print(f'  {k} старт {start}: по графику прибыл больше 6 ч назад, табло его не отдаёт — данные прежние')
             else:
                 fail += 1
-                notes.append(f'{k}: {e}')
+                notes.append(f'{k} старт {start}: {e}')
                 print(f'  ! {k} старт {start}: {e}')
 
     print('\nВагоны без поезда (привязать: --link ВАГОН ID СТАНЦИЯ_ВЫГРУЗКИ):')
     for w in D['wagons']:
         if not w.get('k') and not w.get('plan_arr'):
-            c = candidates(tb, w)
+            try:
+                c = candidates(tb, w)
+            except ValueError as e:
+                print(f"  {w['wagon']}: плохие данные вагона ({e})")
+                continue
             print(f"  {w['wagon']} {w['date']} {w['dir']} (РТС: {w['rts']}): " + ('на ближайших отправлениях табло кандидатов нет' if not c else ''))
             for t in c:
                 print(f"     {t['id']}  {t['code']} {t['startStation']} → {t['finishStation']}, отпр. {t['startDt'][:16]}, {t['state']}")
 
     D['trips'], D['fail'], D['notes'] = new, fail, notes
     D['made'] = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%MZ')
-    print(f'\nРейсов в табло: {len(new)}, не найдено в пути: {fail}')
+    print(f'\nРейсов в табло: {len(new)}, не обновлено по поездам в пути: {fail}, предупреждений: {len(notes)}')
     if check:
         print('--check: файлы не записаны')
         return

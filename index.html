@@ -85,12 +85,13 @@ function info(w){const tr=D.trips.find(x=>x.k===w.k&&x.start===w.start);if(!tr)r
  const t0=beg[2]??beg[1],t1=end[1]??end[2],t=nowMin();const pct=Math.max(0,Math.min(1,(t-t0)/(t1-t0)));
  const S=B.S;const here=p.st==='move'?`${nm(S[p.from][0])} → ${nm(S[p.to][0])}`:p.st==='stop'?`стоит на станции ${nm(S[p.at][0])}`:p.st==='wait'?'ещё не отправился':'прибыл';
  return{tr,p,j,pct,t1,here,from:nm(S[beg[0]][0]),to:nm(S[end[0]][0]),arrived:t>=t1,wait:t<t0};}
+const stale=tr=>{if(!tr.at)return'<span class="chip w">только по графику</span>';const md=tm(Math.round((Date.parse(D.made)-T0)/60000)).slice(0,5),ad=tr.at.slice(3,5)+'.'+tr.at.slice(0,2);return ad===md?'':`<span class="chip w">данные КТЖ на ${esc(ad+' '+tr.at.slice(6))}</span>`};
 function draw(){
  const live=D.wagons.map(w=>({w,x:info(w)})).filter(o=>o.x&&!o.x.wait&&!o.x.arrived);
  live.forEach((o,i)=>o.col=COL[i%COL.length]);
  $('h2').textContent=live.length?`В пути: ${live.length} ${live.length===1?'вагон':live.length<5?'вагона':'вагонов'}`:'В пути';
  $('cards').innerHTML=live.length?live.map((o,i)=>{const{w,x}=o;return`<button class="c${sel===i?' on':''}" data-i="${i}" style="--col:${o.col}"><div class="dir">${esc(x.from)} → ${esc(x.to)}</div>
-  <div class="chips"><span class="chip">Вагон ${esc(w.wagon)}</span><span class="chip">Поезд ${esc(x.tr.k.split('|')[0])}</span><span class="chip">выехал ${esc(dd(w.date))}</span>${w.flag?'<span class="chip w">поезд уточняется</span>':''}</div>
+  <div class="chips"><span class="chip">Вагон ${esc(w.wagon)}</span><span class="chip">Поезд ${esc(x.tr.k.split('|')[0])}</span><span class="chip">выехал ${esc(dd(w.date))}</span>${w.flag?'<span class="chip w">поезд уточняется</span>':''}${stale(x.tr)}</div>
   <div class="bar"><i style="width:${(x.pct*100).toFixed(1)}%"></i><b style="left:${(x.pct*100).toFixed(1)}%"></b></div>
   <div class="ends"><span>${esc(x.from)}</span><span>${Math.round(x.pct*100)}% пути</span><span>${esc(x.to)}</span></div>
   <div class="now">Сейчас: <strong>${esc(x.here)}</strong></div><div class="eta">Прибытие ≈ ${esc(tm(x.t1))}</div></button>`}).join(''):'<p class="empty">Сейчас вагонов в пути нет.</p>';
@@ -116,7 +117,7 @@ function base(){const S=B.S;const kz=B.KZ.map(r=>'M'+r.map(([lon,lat])=>P(lat,lo
 (async()=>{try{const[b,d]=await Promise.all([fetch('base.json').then(r=>r.json()),fetch('data.json').then(r=>r.json())]);B=b;D=d;}catch(e){$('upd').textContent='Данные не загрузились, обновите страницу.';return}
  Object.entries(B.routes).forEach(([k,v])=>R[k]=v);
  const mm=Math.round((Date.parse(D.made)-T0)/60000);const age=(Date.now()-Date.parse(D.made))/36e5;
- $('upd').textContent=`Данные КТЖ на ${tm(mm)} (Алматы). Время прибытия расчётное.`+(age>30?' Данные старше суток, могут быть неточны.':'');
+ $('upd').textContent=`Данные КТЖ на ${tm(mm)} (Алматы). Время прибытия расчётное.`+(age>30?' Данные старше суток, могут быть неточны.':'')+(D.fail?` По ${D.fail} ${D.fail===1?'поезду':'поездам'} свежих данных нет, показан прежний расчёт.`:'');
  $('src').textContent='Источники: онлайн-табло КТЖ tablo-railways.kz (график и опоздания), сводки РТС (какой вагон каким поездом).';
  base();draw();setInterval(draw,60000);})();
 }
