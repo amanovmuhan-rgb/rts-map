@@ -136,19 +136,22 @@ function range(p){const t=dI(new Date(Date.now()+5*36e5).toISOString().slice(0,1
  if(p==='m')return[Date.UTC(y,m,1)/864e5,t,'текущий месяц'];return[Date.UTC(y,m-1,1)/864e5,Date.UTC(y,m,1)/864e5-1,'прошлый месяц'];}
 const nA=s=>String(s??'').replace(/^0+/,'');
 function hist(){if(!G||!G.rows)return;const[a,b,lbl]=range(per);
- const wag={};Object.values(HI?.wagons||{}).forEach(h=>{if(h.awb)wag[nA(h.awb)]=h});(D.wagons||[]).forEach(w=>{if(w.awb&&!wag[nA(w.awb)])wag[nA(w.awb)]={wagon:w.wagon,train:w.k?w.k.split('|')[0]:null}});
- const rows=G.rows.map(r=>{const h=wag[nA(r.awb)]||{};const days=r.arr?dI(r.arr)-dI(r.hand):null;const late=days!=null&&r.norm!=null?days-r.norm:null;
-  return{...r,h,days,late,due:r.norm!=null?dI(r.hand)+Math.ceil(r.norm):dI(r.hand)}});
+ const wag={};Object.values(HI?.wagons||{}).sort((x,y)=>(x.seen||'')<(y.seen||'')?-1:1).forEach(h=>(h.awbs||[]).forEach(n=>wag[nA(n)]=h));
+ (D.wagons||[]).forEach(w=>[...(w.awbs||[]),w.awb].filter(Boolean).forEach(n=>{if(!wag[nA(n)])wag[nA(n)]={wagon:w.wagon,train:w.k?w.k.split('|')[0]:null}}));
+ const cn=x=>String(x).trim().replace(/\s+/g,' ').toLowerCase().replace(/ё/g,'е'),cap=x=>x.replace(/(^|[\s-])(\S)/g,(m,a,b)=>a+b.toUpperCase());
+ const rows=G.rows.map(r=>{const h=wag[nA(r.awb)]||{};const days=r.arr?dI(r.arr)-dI(r.hand):null;const bad=days!=null&&days<0;
+  const late=days!=null&&!bad&&r.norm!=null?Math.ceil(days-r.norm):null;
+  return{...r,from:cap(cn(r.from)),to:cap(cn(r.to)),h,days,bad,late,due:r.norm!=null?dI(r.hand)+Math.ceil(r.norm):dI(r.hand)}});
  const got=rows.filter(r=>r.arr&&dI(r.arr)>=a&&dI(r.arr)<=b).sort((x,y)=>x.arr<y.arr?1:-1);
  const td=dI(new Date(Date.now()+5*36e5).toISOString().slice(0,10));const miss=rows.filter(r=>!r.arr&&r.due>=a&&r.due<=Math.min(b,td-1)).sort((x,y)=>x.hand<y.hand?1:-1);
  const rated=got.filter(r=>r.late!=null),ok=rated.filter(r=>r.late<=0).length;
- const by={};got.forEach(r=>{const k=r.from+' → '+r.to;(by[k]=by[k]||[]).push(r.days)});
+ const by={};got.filter(r=>!r.bad).forEach(r=>{const k=r.from+' → '+r.to;(by[k]=by[k]||[]).push(r.days)});
  const f1=x=>(Math.round(x*10)/10).toString().replace('.',',');
- const st=r=>r.late==null?'<span>норматив не найден</span>':r.late<=0?'<span class="ok">в срок</span>':`<span class="late">опоздал на ${r.late} дн.</span>`;
+ const st=r=>r.bad?'<span class="late">ошибка дат</span>':r.late==null?'<span>норматив не найден</span>':r.late<=0?'<span class="ok">в срок</span>':`<span class="late">опоздал на ${r.late} дн.</span>`;
  const dep=h=>h.dep_fact?dm(h.dep_fact.slice(0,10))+' '+h.dep_fact.slice(11,16):h.dep_plan?dm(h.dep_plan.slice(0,10))+' (график)':'—';
- const tr=r=>`<tr><td>${esc(r.from)} → ${esc(r.to)}</td><td>${esc(r.h.wagon||'—')}</td><td>${esc(r.h.train||'—')}</td><td>${esc(r.awb||'—')}</td><td>${dm(r.hand)}</td><td>${esc(dep(r.h))}</td><td>${dm(r.arr)}</td><td>${r.days??'—'}</td><td>${r.norm??'—'}</td><td>${r.arr?st(r):'—'}</td></tr>`;
+ const tr=r=>`<tr><td>${esc(r.from)} → ${esc(r.to)}</td><td>${esc(r.h.wagon||'—')}</td><td>${esc(r.h.train||'—')}</td><td>${esc(r.awb||'—')}</td><td>${dm(r.hand)}</td><td>${esc(dep(r.h))}</td><td>${dm(r.arr)}</td><td>${r.days??'—'}</td><td>${r.norm!=null?f1(r.norm):'—'}</td><td>${r.arr?st(r):'—'}</td></tr>`;
  const head='<tr><th>Направление</th><th>Вагон</th><th>Поезд</th><th>Накладная</th><th>Сдача</th><th>Выезд</th><th>Приезд</th><th>Дней</th><th>Норматив</th><th>Итог</th></tr>';
- $('hist').innerHTML=`<div class="kpis"><div class="kpi"><b>${got.length}</b><span>приехало за ${esc(lbl)}</span></div><div class="kpi"><b>${ok}${rated.length?` <small style="font-size:16px;font-weight:600">(${Math.round(ok/rated.length*100)}%)</small>`:''}</b><span>в срок</span></div><div class="kpi"><b>${rated.length-ok}</b><span>с опозданием</span></div><div class="kpi"><b>${miss.length}</b><span>приезд не внесён</span></div></div>`+
+ $('hist').innerHTML=`<div class="kpis"><div class="kpi"><b>${got.length}</b><span>накладных приехало за ${esc(lbl)}${(()=>{const v=new Set(got.map(r=>r.h.wagon).filter(Boolean));return v.size?`, вагонов: ${v.size}`:''})()}</span></div><div class="kpi"><b>${ok}${rated.length?` <small style="font-size:16px;font-weight:600">(${Math.round(ok/rated.length*100)}%)</small>`:''}</b><span>в срок</span></div><div class="kpi"><b>${rated.length-ok}</b><span>с опозданием</span></div><div class="kpi"><b>${miss.length}</b><span>приезд не внесён</span></div></div>`+
   (Object.keys(by).length?`<p class="avg"><strong>В среднем в пути:</strong> ${Object.entries(by).sort((x,y)=>y[1].length-x[1].length).map(([k,v])=>`<span>${esc(k)} — ${f1(v.reduce((s,x)=>s+x,0)/v.length)} дн. (${v.length})</span>`).join(' ')}</p>`:'')+
   (got.length?`<div class="tw"><table class="h">${head}${got.map(tr).join('')}</table></div>`:`<p class="empty">За ${esc(lbl)} приехавших вагонов в реестре нет.</p>`)+
   (miss.length?`<h3>Приезд не внесён: ${miss.length}</h3><div class="tw"><table class="h">${head}${miss.map(tr).join('')}</table></div>`:'')+
@@ -164,7 +167,7 @@ function base(){const S=B.S;const kz=B.KZ.map(r=>'M'+r.map(([lon,lat])=>P(lat,lo
  const mm=Math.round((Date.parse(D.made)-T0)/60000);const age=(Date.now()-Date.parse(D.made))/36e5;
  $('upd').textContent=`Данные КТЖ на ${tm(mm)} (Алматы). Время прибытия расчётное.`+(age>30?' Данные старше суток, могут быть неточны.':'')+(D.fail?` По ${D.fail} ${D.fail===1?'поезду':'поездам'} свежих данных нет, показан прежний расчёт.`:'');
  $('src').textContent='Источники: онлайн-табло КТЖ tablo-railways.kz (график и опоздания), сводки РТС (какой вагон каким поездом).';
- base();draw();setInterval(draw,60000);
+ base();draw();setInterval(()=>{draw();hist()},60000);
  try{[G,HI]=await Promise.all([fetch('registry.json').then(r=>r.ok?r.json():null),fetch('history.json').then(r=>r.ok?r.json():null)]);}catch(e){}
  hist();})();
 }

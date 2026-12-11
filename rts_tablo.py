@@ -7,6 +7,8 @@
                                             добавить вагон из сводки РТС (дата;направление;вагон;поезда РТС)
   python3 rts_tablo.py --link 50170 <id рейса> <станция выгрузки>
                                             привязать вагон к рейсу из списка «кандидаты»
+  python3 rts_tablo.py --awb 50170 005962,005963 [2026-12-11]
+                                            какие накладные РТС едут в вагоне (для истории)
   python3 rts_tablo.py --check              только показать, ничего не записывать
 
 Что делает сам: по каждому вагону с привязанным поездом берёт рейс с tablo-railways.kz,
@@ -206,15 +208,20 @@ def save_history(D, full):
     """history.json: по каждому вагону с поездом копим выезд и приезд, записи не удаляются.
     Публичный файл: только вагон, направление, поезд, накладная РТС и времена."""
     path = DIR / 'history.json'
-    H = json.loads(path.read_text('utf-8')) if path.exists() else {'src': 'rts_tablo.py: сводки РТС + табло КТЖ', 'wagons': {}}
+    try:
+        H = json.loads(path.read_text('utf-8')) if path.exists() else {'src': 'rts_tablo.py: сводки РТС + табло КТЖ', 'wagons': {}}
+    except ValueError as e:
+        print(f'! history.json испорчен ({e}): историю в этот раз не трогаю')
+        return None
     for w in D['wagons']:
         if not w.get('k') or w.get('start') is None:
             continue
         key = f"{w['wagon']}|{w['date']}"
         h = H['wagons'].get(key, {})
-        if h.get('k') and (h['k'], h['start']) != (w['k'], w['start']):
-            h = {}                                     # вагон перепривязали: старые времена не от этого рейса
-        h.update({'wagon': w['wagon'], 'date': w['date'], 'dir': w['dir'], 'awb': w.get('awb'),
+        if h.get('k') and ((h['k'], h['start']) != (w['k'], w['start']) or h.get('stop') != w.get('stop')):
+            h = {'awbs': h.get('awbs', [])}            # перепривязали: старые времена не от этого рейса/станции
+        awbs = list(dict.fromkeys((h.get('awbs') or []) + (w.get('awbs') or []) + ([w['awb']] if w.get('awb') else [])))
+        h.update({'wagon': w['wagon'], 'date': w['date'], 'dir': w['dir'], 'awbs': awbs,
                   'k': w['k'], 'train': w['k'].split('|')[0], 'start': w['start'], 'stop': w.get('stop'),
                   'flag': w.get('flag')})
         trip = full.get((w['k'], w['start']))
@@ -264,6 +271,18 @@ def main(argv):
                             'k': None, 'start': None, 'stop': None, 'status': 'по сводке РТС',
                             'flag': 'уточняется', 'note': '', 'awb': None, 'plan_arr': None})
         print(f'+ вагон {wagon} от {date}')
+
+    if '--awb' in argv:
+        i = argv.index('--awb')
+        if len(argv) < i + 3:
+            die('--awb ждёт: ВАГОН НАКЛАДНАЯ[,НАКЛАДНАЯ...] [ДАТА ГГГГ-ММ-ДД]')
+        wagon, nums = argv[i + 1], [x.strip() for x in argv[i + 2].split(',') if x.strip()]
+        date = argv[i + 3] if len(argv) > i + 3 and re.fullmatch(r'\d{4}-\d{2}-\d{2}', argv[i + 3]) else None
+        ws = [w for w in D['wagons'] if w['wagon'] == wagon and (date is None or w['date'] == date)]
+        if len(ws) != 1:
+            die(f'вагон {wagon}: найдено {len(ws)}, нужно ровно один (уточните датой)')
+        ws[0]['awbs'] = list(dict.fromkeys((ws[0].get('awbs') or []) + nums))
+        print(f"= вагон {wagon}: накладные РТС {', '.join(ws[0]['awbs'])}")
 
     tb = Tablo()
     ids = {}                                  # (k, start) -> id рейса, известный из --link
@@ -344,8 +363,9 @@ def main(argv):
         print('--check: файлы не записаны')
         return
     (DIR / 'data.json').write_text(json.dumps(D, ensure_ascii=False, indent=0), 'utf-8')
-    (DIR / 'history.json').write_text(json.dumps(H, ensure_ascii=False, indent=0), 'utf-8')
-    print(f"history.json: вагонов в истории {len(H['wagons'])}")
+    if H is not None:
+        (DIR / 'history.json').write_text(json.dumps(H, ensure_ascii=False, indent=0), 'utf-8')
+        print(f"history.json: вагонов в истории {len(H['wagons'])}")
     if base_changed:
         (DIR / 'base.json').write_text(json.dumps(B, ensure_ascii=False, separators=(',', ':')), 'utf-8')
         print('base.json: добавлен новый маршрут')

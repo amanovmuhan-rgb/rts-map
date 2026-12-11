@@ -5,10 +5,11 @@
   cloud_dav.py get "/Авиа ЖД/РТС/Реестр РТС 2026.xlsx" reestr.xlsx
   python registry_export.py reestr.xlsx            # пишет registry.json рядом со скриптом
   python registry_export.py reestr.xlsx --check    # только отчёт, без записи
+  python registry_export.py reestr.xlsx --force    # записать, даже если норматив не сошёлся с P
 
 Страница публичная, поэтому в registry.json попадают ТОЛЬКО: дата сдачи (A), откуда (B), куда (C),
 накладная РТС (D), приезд вагона (J), норматив в пути. Остальные столбцы (заказы, комментарии,
-вес, стоимость, имена) не читаются вовсе.
+вес, стоимость, имена) в registry.json не выводятся (в память при разборе листа попадают).
 
 Норматив: лист «Нормативы», столбец G действует для сдач с даты в F, иначе столбец C.
 Строка норматива ищется по паре «откуда/куда» в первых столбцах листа. Для сверки читается
@@ -86,7 +87,7 @@ def as_date(v):
         return EPOCH + dt.timedelta(days=int(v))
     if isinstance(v, str):
         s = v.strip()
-        m = re.fullmatch(r'(\d{1,2})\.(\d{1,2})\.(\d{2,4})(?:\s.*)?', s)
+        m = re.fullmatch(r'(\d{1,2})[./](\d{1,2})[./](\d{2,4})(?:\s.*)?', s)
         if m:
             d, mo, y = map(int, m.groups())
             try:
@@ -149,14 +150,28 @@ def main(argv):
     check = '--check' in argv
     sh = read_sheets(argv[0], ['Реестр', 'Нормативы'])
     norms = load_norms(sh['Нормативы'])
-    out, no_norm, diff_p, bad_j = [], [], [], []
+    out, no_norm, diff_p, bad_j, skipped, no_awb, early, seen, dups = [], [], [], [], [], [], [], {}, []
+    first = True
     for r, c in sorted(sh['Реестр'].items()):
         a = as_date(c.get('A'))
         if not a or not c.get('B') or not c.get('C'):
-            continue                                        # заголовок или пустая строка
+            if not first and any(c.get(k) not in (None, '') for k in 'ABCD'):
+                skipped.append(r)                           # не заголовок: данные есть, но строка неполная
+            if a:
+                first = False
+            continue
+        first = False
         awb = c.get('D')
         awb = str(int(awb)) if isinstance(awb, float) else (str(awb).strip() if awb is not None else '')
+        if not awb:
+            no_awb.append(r)
+        if (awb, a) in seen:
+            dups.append(f'{awb} от {a:%d.%m} (строки {seen[(awb, a)]} и {r})')
+            continue                                        # дубль накладной+даты не считаем дважды
+        seen[(awb, a)] = r
         j = as_date(c.get('J'))
+        if j and j < a:
+            early.append(f'строка {r}: накладная {awb}, сдача {a:%d.%m}, приезд {j:%d.%m}')
         if c.get('J') not in (None, '') and not j:
             bad_j.append(r)                                 # в J не дата: на странице как «не внесён»
         n = find_norm(norms, c['B'], c['C'])
@@ -190,6 +205,25 @@ def main(argv):
             print('   ' + s)
     if bad_j:
         print(f'! В J не дата, строки: {bad_j[:20]}')
+    if skipped:
+        print(f'! Строки пропущены (нет даты сдачи в A, откуда или куда): {skipped[:20]}')
+    if no_awb:
+        print(f'! Без накладной в D, строки: {no_awb[:20]}')
+    if dups:
+        print(f'! Дубли накладная+дата, взята первая: ' + '; '.join(dups[:10]))
+    if early:
+        print(f'! Приезд раньше сдачи (на странице — «ошибка дат»): ' + '; '.join(early[:10]))
+    have_p = sum(1 for x in out if x['p'] is not None)
+    if not have_p:
+        print('! В P нет посчитанных значений (файл сохранён не в Excel?): норматив не с чем сверить')
+    stop = []
+    if diff_p:
+        stop.append(f'норматив не сошёлся с P в {len(diff_p)} строках — проверьте разметку листа «Нормативы» (ждём A откуда, B куда, C, F, G)')
+    if len(no_norm) > 0.05 * max(len(out), 1):
+        stop.append(f'норматив не найден у {len(no_norm)} из {len(out)} строк')
+    if stop and '--force' not in argv:
+        print('СТОП, registry.json не записан: ' + '; '.join(stop) + '. Записать всё равно: --force')
+        sys.exit(2)
     if check:
         print('--check: registry.json не записан')
         return
