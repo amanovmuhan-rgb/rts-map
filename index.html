@@ -3,83 +3,122 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Груз СДЭК на поездах РТС</title>
-<meta name="claude:search" content="Табло, где сейчас вагоны с грузом на пассажирских поездах по Казахстану: карточки с направлением, полосой прогресса пути и расчётным временем прибытия, плюс простая карта железных дорог с подсвеченными маршрутами. Похоже на табло прилётов или Flightradar, только для поездов.">
+<title>Табло РТС: груз СДЭК по железной дороге</title>
+<meta name="claude:search" content="Табло прибытия груза СДЭК по железной дороге РТС по Казахстану: накладная, отгрузка и заказы, откуда, когда сдали, поезд, плановое прибытие и статус в пути, задерживается, прибыл, ждёт забора. Поиск по номеру, фильтр по городу, карта поездов.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-/* VOICE: табло для коллег: одно слово там, где хватает одного; сначала где груз и когда приедет
-   IDEA: табло прилётов на вокзале: строка на вагон, полоса пути от города до города
-   PICTURE: карточки с полосой прогресса, под ними простая светлая карта с цветными маршрутами
-   COLOUR and TYPE: белый фон, синий КТЖ #0d5ea6, цвет на каждый маршрут, жёлтая точка поезда; Golos Text
-   LAYOUT: заголовок и время обновления, карточки «в пути», карта, «скоро отправятся», как читать */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f141b);--ink:light-dark(#0f1a26,#e9eef4);--mut:light-dark(#5b6878,#97a4b4);--line:light-dark(#e3e8ee,#26303c);--card:light-dark(#f4f7fa,#171e28);--land:light-dark(#eef2f6,#1a2330);--rail:light-dark(#c9d2dc,#3a4757);--blue:#0d5ea6;--dot:#ffc928;--warn:#c2410c}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* IDEA: табло прибытия в аэропорту: тёмная доска, строка на накладную, цветной статус справа видно сразу.
+   Сначала «что едет ко мне», потом поиск своего номера, потом карта и статистика. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f8,#0b0f15);--ink:light-dark(#0f1a26,#e9eef4);--mut:light-dark(#5b6878,#97a4b4);--line:light-dark(#dfe5ec,#26303c);--card:light-dark(#ffffff,#151c26);
+ --board:#0c121b;--bink:#f2f5f8;--bmut:#8d9aab;--bline:#1f2a38;--amber:#ffc928;--blue:#0d5ea6;
+ --go:#2fa84f;--late:#e8590c;--wait:#1c7ed6;--done:#6b7785;--gap:#a07d00;--land:light-dark(#eef2f6,#1a2330);--rail:light-dark(#c9d2dc,#3a4757);--dot:#ffc928}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif;overflow-x:clip}
-.band{padding:clamp(18px,3vw,36px) max(4vw,16px);max-width:1240px;margin:0 auto}
-header{background:var(--blue);color:#fff}
-header .band{padding-block:clamp(22px,3vw,34px)}
-h1{font-size:clamp(28px,4vw,42px);line-height:1.08;margin:0 0 8px;font-weight:800;text-wrap:balance}
-.upd{font-size:16px;opacity:.9;margin:0}
-h2{font-size:22px;margin:0 0 14px;font-weight:800}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px}
-.c{background:var(--card);border-radius:16px;padding:16px 18px 14px;border-left:6px solid var(--col);cursor:pointer;text-align:left;font:inherit;color:inherit;border-top:0;border-right:0;border-bottom:0;width:100%}
-.c:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.c.on{box-shadow:0 0 0 2px var(--col)}
-.dir{font-size:22px;font-weight:800;line-height:1.2}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
-.chip{font-size:13px;font-weight:600;padding:2px 10px;border-radius:12px;background:light-dark(#fff,#0f141b);border:1px solid var(--line);white-space:nowrap}
-.chip.w{background:#fff3e8;color:var(--warn);border-color:#f6c9a8}
-.bar{position:relative;height:8px;border-radius:4px;background:var(--line);margin:22px 0 6px}
-.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--col)}
-.bar b{position:absolute;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:var(--dot);border:3px solid var(--col)}
-.ends{display:flex;justify-content:space-between;font-size:14px;color:var(--mut)}
-.now{margin-top:10px;font-size:15px}.now strong{font-weight:600}
-.eta{font-size:18px;font-weight:800;margin-top:2px;white-space:nowrap}
-.fig{position:relative;border-radius:16px;overflow:hidden;background:light-dark(#f8fafc,#121821);aspect-ratio:1000/560;min-height:240px;margin-top:6px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Golos Text",system-ui,sans-serif}
+.band{padding:clamp(14px,2.4vw,28px) max(3vw,12px);max-width:1280px;margin:0 auto}
+header{background:var(--board);color:var(--bink)}
+header .band{padding-block:18px 20px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(24px,3.4vw,36px);line-height:1.1;margin:0;font-weight:800}
+h1 b{color:var(--amber)}
+.upd{font-size:14px;color:var(--bmut);margin:4px 0 0}
+.clock{font:800 30px "Golos Text",sans-serif;color:var(--amber);font-variant-numeric:tabular-nums}
+h2{font-size:21px;margin:0 0 12px;font-weight:800}
+/* controls */
+.ctl{display:grid;gap:12px}
+.q{display:flex;gap:8px}
+.q input{flex:1;font:600 18px "Golos Text",sans-serif;padding:12px 16px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.q input:focus{outline:none;border-color:var(--blue)}
+.q button{font:600 15px "Golos Text",sans-serif;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row .lb{font-size:14px;color:var(--mut);margin-right:4px;min-width:5.5em}
+.pill{font:600 14px "Golos Text",sans-serif;padding:6px 13px;border-radius:18px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
+.pill[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.pill .n{opacity:.7;margin-left:4px}
+.pill:focus-visible,.r:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.st{border-radius:12px;padding:10px 12px;background:var(--card);border:2px solid transparent;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.st b{display:block;font-size:26px;line-height:1.1;font-weight:800}.st span{font-size:13px;color:var(--mut)}
+.st[aria-pressed=true]{border-color:var(--c)}
+.st i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:6px}
+/* board */
+.board{background:var(--board);color:var(--bink);border-radius:14px;overflow:hidden}
+.bh,.r{display:grid;grid-template-columns:11em 6.5em minmax(10em,1.4fr) 5.2em minmax(7em,1fr) 7.6em 6.4em;gap:10px;align-items:center;padding:10px 14px}
+.bh{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--bmut);border-bottom:1px solid var(--bline)}
+.r{border-bottom:1px solid var(--bline);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;color:inherit;font:inherit;text-align:left;font-variant-numeric:tabular-nums}
+.r:hover{background:#121a26}
+.r.open{background:#141e2c}
+.awb{font-weight:800;font-size:18px;color:var(--amber);letter-spacing:.02em}
+.dir{font-weight:600}.dir small{display:block;color:var(--bmut);font-weight:400;font-size:13px}
+.big{font-weight:800;font-size:17px}
+.mut{color:var(--bmut);font-size:13px}
+.tag{display:inline-block;font-weight:800;font-size:13px;padding:4px 10px;border-radius:6px;color:#fff;background:var(--c);white-space:nowrap;text-transform:uppercase;letter-spacing:.03em}
+.det{display:none;background:#111925;padding:14px 18px 18px;border-bottom:1px solid var(--bline);font-size:15px}
+.det.on{display:block}
+.det dl{margin-top:12px!important;display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}
+.det dt{color:var(--bmut)}.det dd{margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;font-weight:600;padding:3px 9px;border-radius:8px;background:#1d2836;border:1px solid #2b394b;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chip.hit{background:var(--amber);color:#000;border-color:var(--amber)}
+.tl{display:flex;gap:0;margin:12px 0 4px;font-size:13px}
+.tl div{flex:1;border-top:4px solid #2b394b;padding-top:6px;color:var(--bmut)}
+.tl div.ok{border-color:var(--go);color:var(--bink)}.tl div.bad{border-color:var(--late);color:var(--bink)}
+.tl b{display:block;font-size:14px}
+.empty{color:var(--bmut);padding:18px 14px}
+.more{display:block;width:100%;padding:12px;background:none;border:0;color:var(--amber);font:600 15px "Golos Text",sans-serif;cursor:pointer}
+@media(max-width:820px){.tl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 6px}.sum{grid-template-columns:repeat(3,1fr);gap:6px}.st{padding:8px}.st b{font-size:20px}.st span{font-size:12px}.clock{display:none}.row .lb{min-width:100%}.bh{display:none}.r{grid-template-columns:1fr auto;gap:2px 10px}
+ .r>*:nth-child(1){grid-column:2;grid-row:1}.r>*:nth-child(2){grid-column:1;grid-row:1}.r>*:nth-child(3){grid-column:1/3}
+ .r>*:nth-child(4),.r>*:nth-child(5){display:none}.r>*:nth-child(6),.r>*:nth-child(7){grid-column:auto}}
+/* map */
+.fig{position:relative;border-radius:14px;overflow:hidden;background:light-dark(#fff,#121821);aspect-ratio:1000/560;min-height:240px}
 .fig svg{position:absolute;inset:0;width:100%;height:100%}
 .city{font:600 13px "Golos Text",sans-serif;fill:var(--mut)}
-.tl{font:800 13px "Golos Text",sans-serif;paint-order:stroke;stroke:light-dark(#fff,#0f141b);stroke-width:4px}
-.list{list-style:none;padding:0;margin:0}
-.list li{display:grid;grid-template-columns:5.5em minmax(0,1fr) auto;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);align-items:baseline}
-.list .d{font-weight:800;white-space:nowrap}.list .r{color:var(--mut);font-size:14px;white-space:nowrap}
-.how{color:var(--mut);font-size:15px;max-width:75ch}.how li{margin:4px 0}
-.empty{color:var(--mut)}
+.ml{font:800 13px "Golos Text",sans-serif;paint-order:stroke;stroke:light-dark(#fff,#121821);stroke-width:4px}
+.cnt{font:800 14px "Golos Text",sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.how{color:var(--mut);font-size:15px;max-width:80ch}.how li{margin:4px 0}
+/* history (как было) */
 .seg{display:inline-flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
 .seg button{font:600 14px "Golos Text",sans-serif;padding:6px 14px;border-radius:18px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
-.seg button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:0 0 12px}
 .kpi{background:var(--card);border-radius:14px;padding:12px 14px}.kpi b{display:block;font-size:28px;line-height:1.1;font-weight:800}.kpi span{font-size:14px;color:var(--mut)}
 .avg{font-size:15px;margin:0 0 14px}.avg span{white-space:nowrap;margin-right:16px}
-.tw{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 table.h{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
-table.h th{text-align:left;font-weight:600;color:var(--mut);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--card);position:sticky;top:0}
+table.h th{text-align:left;font-weight:600;color:var(--mut);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 table.h td{padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
-table.h tr:last-child td{border-bottom:0}
-.ok{color:#2f7d32;font-weight:600}.late{color:var(--warn);font-weight:600}
+.ok{color:#2f7d32;font-weight:600}.lt{color:var(--late);font-weight:600}
 h3{font-size:17px;margin:18px 0 8px}
-@media(max-width:600px){.list li{grid-template-columns:4.5em minmax(0,1fr)}.list .r{grid-column:2}.city{font-size:12px}}
-@media(prefers-reduced-motion:no-preference){.bar b{transition:left .6s ease}}
+details>summary{cursor:pointer;font-size:21px;font-weight:800;margin-bottom:12px}
 </style></head>
 <body>
-<header><div class="band"><h1 id="h1">Где сейчас груз СДЭК на поездах РТС</h1><p class="upd" id="upd">Загрузка…</p></div></header>
-<div class="band"><h2 id="h2">В пути</h2><div class="cards" id="cards"></div></div>
-<div class="band"><h2>На карте</h2><p class="how" style="margin:0 0 6px">Нажмите на карточку, и её маршрут выделится. Жёлтая точка показывает, где поезд сейчас по расчёту.</p><div class="fig"><svg id="map" viewBox="0 0 1000 560" role="img" aria-label="Карта Казахстана с маршрутами поездов"></svg></div></div>
-<div class="band" id="planb"><h2>В пути по плану РТС</h2><p class="how" style="margin:0 0 8px">Поезд РТС не указал, поэтому на карте этих отправок нет. Дата прибытия из плана РТС.</p><ul class="list" id="plan"></ul></div>
-<div class="band"><h2>Скоро отправятся</h2><ul class="list" id="soon"></ul></div>
-<div class="band" id="histb"><h2>История: приехавшие вагоны</h2>
+<header><div class="band"><div><h1>Табло <b>РТС</b> · груз СДЭК по ЖД</h1><p class="upd" id="upd">Загрузка…</p></div><div class="clock" id="clk"></div></div></header>
+
+<div class="band ctl">
+ <div class="q"><input id="q" type="search" inputmode="search" autocomplete="off" placeholder="Номер накладной РТС, отгрузки SH/… или заказа" aria-label="Поиск по номеру"><button id="qx" type="button">Сбросить</button></div>
+ <div class="row" id="fto" role="group" aria-label="Куда"><span class="lb">Куда едет</span></div>
+ <div class="row" id="ffrom" role="group" aria-label="Откуда"><span class="lb">Откуда</span></div>
+ <div class="sum" id="sum"></div>
+</div>
+
+<div class="band" style="padding-top:0"><div class="board" role="table" aria-label="Табло накладных">
+ <div class="bh" role="row"><span>Статус</span><span>Накладная</span><span>Откуда → куда</span><span>Сдали</span><span>Поезд</span><span>Прибытие</span><span>Факт</span></div>
+ <div id="rows"></div></div>
+ <p class="how" id="note" style="margin:8px 2px 0"></p></div>
+
+<div class="band"><h2>Где поезда сейчас</h2><p class="how" style="margin:0 0 8px">Круг у города показывает, сколько накладных сейчас едет туда. Нажмите на город, и табло покажет только их. Жёлтая точка — поезд с вагоном РТС по расчёту графика КТЖ.</p>
+ <div class="fig"><svg id="map" viewBox="0 0 1000 560" role="img" aria-label="Карта Казахстана: поезда и города назначения"></svg></div></div>
+
+<div class="band" id="histb"><details><summary>Статистика: приехавшие вагоны и сроки</summary>
 <div class="seg" role="group" aria-label="Период" id="seg"><button data-p="y">Вчера</button><button data-p="w">7 дней</button><button data-p="m" aria-pressed="true">Текущий месяц</button><button data-p="pm">Прошлый месяц</button></div>
-<div id="hist"><p class="empty">История появится после первой выгрузки реестра РТС.</p></div></div>
+<div id="hist"></div></details></div>
+
 <div class="band"><h2>Как читать</h2><ul class="how">
-<li>Время прибытия считается по графику КТЖ с учётом опоздания на момент обновления. Если поезд задержится позже, время поменяется при следующем обновлении.</li>
-<li>Отметка «поезд уточняется» значит, что РТС ещё не подтвердил, каким поездом идёт вагон.</li>
-<li>Вагон приходит на станцию вместе с поездом. Выдача у РТС после выгрузки, обычно после 14:00 того же дня.</li>
-<li>Получение груза подтверждает офис-получатель, а не эта страница.</li>
-<li>История: накладные из реестра РТС, у которых внесён приезд вагона. Дни в пути = приезд − сдача. «В срок», если дней не больше норматива с листа «Нормативы» реестра (новый норматив — для сдач с даты его действия).</li>
-<li>«Приезд не внесён»: по нормативу вагон уже должен был приехать в этот период, а дата приезда в реестре пустая. В «в срок» и средние дни такие не входят.</li>
-<li>Вагон, поезд и выезд показываются, если накладная привязана к вагону из сводки РТС; иначе прочерк.</li>
+<li><b>В пути</b> — сдали РТС, срок ещё не прошёл. <b>Прибывает сегодня</b> — сегодня плановая дата. <b>Задерживается</b> — плановая дата прошла, а приезд вагона не отмечен.</li>
+<li><b>Ждёт забора</b> — вагон приехал (отметка РТС), офис ещё не забрал. <b>Забран</b> — офис забрал груз.</li>
+<li>Плановое прибытие — дата от РТС. Если РТС дату не дал, берётся норматив: дата сдачи + дни по нормативу реестра (помечено «норматив»).</li>
+<li>Опоздание считается к плану РТС и к нормативу. Если план РТС позже норматива, это видно в карточке накладной.</li>
+<li>Статус берётся из реестра РТС: отметки приезда и забора вносят РТС и офис-получатель. Нет отметки — табло не знает, что груз уже приехал. Забрали груз — отметьте забор в реестре.</li>
+<li>Поезд и вагон показываются, только если их назвал РТС. Время на карте расчётное, по графику и опозданию КТЖ.</li>
 <li id="src"></li></ul></div>
 <script>
 {
@@ -88,88 +127,164 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const T0=Date.parse('2026-12-01T00:00:00+05:00'),p2=n=>String(n).padStart(2,'0');
 const alm=ms=>new Date(ms+5*3600000);
 const tm=m=>{if(m==null||isNaN(m))return'—';const d=alm(T0+m*60000);return`${p2(d.getUTCDate())}.${p2(d.getUTCMonth()+1)} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`};
-const dd=iso=>iso.slice(8,10)+'.'+iso.slice(5,7);
 const nowMin=()=>Math.round((Date.now()-T0)/60000);
 const KY=36,KX=Math.cos(48.5*Math.PI/180)*KY,P=(lat,lon)=>[(lon-46.3)*KX+8,(55.7-lat)*KY+8];
 const COL=['#0d5ea6','#0f8b8d','#7c4dcc','#d9480f','#b5179e','#2f9e44'];
 const nm=n=>n.replace(/^Алматы [12]$/,'Алматы').replace(/-1$| I$/,'').replace('Мангыстау','Мангистау');
-let B,D,R={},sel=null;
+const dI=s=>Date.parse(s+'T00:00:00Z')/864e5,dS=n=>new Date(n*864e5).toISOString().slice(0,10);
+const dm=s=>s?s.slice(8,10)+'.'+s.slice(5,7):'—';
+const today=()=>dI(new Date(Date.now()+5*36e5).toISOString().slice(0,10));
+const cn=x=>String(x??'').trim().replace(/\s+/g,' ').toLowerCase().replace(/ё/g,'е'),cap=x=>x.replace(/(^|[\s-])(\S)/g,(m,a,b)=>a+b.toUpperCase());
+const nA=s=>String(s??'').replace(/\D/g,'').replace(/^0+/,'');
+const dn=n=>n%10===1&&n%100!==11?'день':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'дня':'дней';
+// город реестра → станция на карте
+const STN={'алматы':'Алматы 1','астана':'Астана-1','актау':'Мангыстау','актобе':'Актобе','атырау':'Атырау','уральск':'Уральск','шымкент':'Шымкент','кызылорда':'Кызылорда','караганда':'Караганды','караганды':'Караганды','костанай':'Костанай','павлодар':'Павлодар','семей':'Семей','петропавловск':'Петропавловск','тараз':'Тараз','кокшетау':'Кокшетау','туркестан':'Туркестан','экибастуз':'Екибастуз I','балхаш':'Балхаш I','жезказган':'Жезказган'};
+const ST={late:{t:'Задерживается',c:'var(--late)',o:0},today:{t:'Прибывает сегодня',c:'var(--go)',o:1},go:{t:'В пути',c:'var(--go)',o:2},soon:{t:'Ждёт отправки',c:'var(--wait)',o:3},
+ wait:{t:'Ждёт забора',c:'var(--wait)',o:4},gap:{t:'Нет отметки',c:'var(--gap)',o:5},pick:{t:'Забран',c:'var(--done)',o:6}};
+let B,D,G,HI,R={},rows=[],fTo=null,fFrom=null,fSt=null,q='',openK=null,selW=null,limit=60;
+
 function where(tr,t){const r=R[tr.k];if(!r||tr.start==null)return null;const seq=r[3];let li=-1;if(tr.last>=0)li=seq.findIndex(s=>s[0]===tr.last);
  const abs=seq.map((s,i)=>{const da=li>=0&&i>li?tr.delay:0,dd=li>=0&&i>=li?tr.delay:0;return[s[0],s[1]==null?null:tr.start+s[1]+da,s[2]==null?null:tr.start+s[2]+dd]});
  const S=B.S,f=abs[0];if(t<(f[2]??f[1]))return{lat:S[f[0]][1],lon:S[f[0]][2],st:'wait',i:0,abs};
  for(let i=0;i<abs.length;i++){const[a,ar,dp]=abs[i];if(ar!=null&&dp!=null&&t>=ar&&t<=dp)return{lat:S[a][1],lon:S[a][2],st:'stop',at:a,i,abs};
   const nx=abs[i+1];if(!nx)break;const d0=dp??ar,a1=nx[1]??nx[2];if(t>=d0&&t<a1){const q=(t-d0)/(a1-d0);return{lat:S[a][1]+(S[nx[0]][1]-S[a][1])*q,lon:S[a][2]+(S[nx[0]][2]-S[a][2])*q,st:'move',from:a,to:nx[0],i,abs}}}
  const l=abs[abs.length-1];return{lat:B.S[l[0]][1],lon:B.S[l[0]][2],st:'done',at:l[0],i:abs.length-1,abs};}
-function info(w){const tr=D.trips.find(x=>x.k===w.k&&x.start===w.start);if(!tr)return null;const p=where(tr,nowMin());if(!p)return null;
+function info(w){if(!w.k)return null;const tr=D.trips.find(x=>x.k===w.k&&x.start===w.start);if(!tr)return null;const p=where(tr,nowMin());if(!p)return null;
  let j=p.abs.findIndex(a=>w.stop&&B.S[a[0]][0]===w.stop);if(j<0)j=p.abs.length-1;const end=p.abs[j],beg=p.abs[0];
- const t0=beg[2]??beg[1],t1=end[1]??end[2],t=nowMin();const pct=Math.max(0,Math.min(1,(t-t0)/(t1-t0)));
- const S=B.S;const here=p.st==='move'?`${nm(S[p.from][0])} → ${nm(S[p.to][0])}`:p.st==='stop'?`стоит на станции ${nm(S[p.at][0])}`:p.st==='wait'?'ещё не отправился':'прибыл';
- return{tr,p,j,pct,t1,here,from:nm(S[beg[0]][0]),to:nm(S[end[0]][0]),arrived:t>=t1,wait:t<t0};}
-const stale=tr=>{if(!tr.at)return'<span class="chip w">только по графику</span>';const md=tm(Math.round((Date.parse(D.made)-T0)/60000)).slice(0,5),ad=tr.at.slice(3,5)+'.'+tr.at.slice(0,2);return ad===md?'':`<span class="chip w">данные КТЖ на ${esc(ad+' '+tr.at.slice(6))}</span>`};
-function draw(){
- const live=D.wagons.map(w=>({w,x:info(w)})).filter(o=>o.x&&!o.x.wait&&!o.x.arrived);
- live.forEach((o,i)=>o.col=COL[i%COL.length]);
- $('h2').textContent=live.length?`В пути: ${live.length} ${live.length===1?'вагон':live.length<5?'вагона':'вагонов'}`:'В пути';
- $('cards').innerHTML=live.length?live.map((o,i)=>{const{w,x}=o;return`<button class="c${sel===i?' on':''}" data-i="${i}" style="--col:${o.col}"><div class="dir">${esc(x.from)} → ${esc(x.to)}</div>
-  <div class="chips"><span class="chip">Вагон ${esc(w.wagon)}</span><span class="chip">Поезд ${esc(x.tr.k.split('|')[0])}</span><span class="chip">выехал ${esc(dd(w.date))}</span>${w.flag?'<span class="chip w">поезд уточняется</span>':''}${stale(x.tr)}</div>
-  <div class="bar"><i style="width:${(x.pct*100).toFixed(1)}%"></i><b style="left:${(x.pct*100).toFixed(1)}%"></b></div>
-  <div class="ends"><span>${esc(x.from)}</span><span>${Math.round(x.pct*100)}% пути</span><span>${esc(x.to)}</span></div>
-  <div class="now">Сейчас: <strong>${esc(x.here)}</strong></div><div class="eta">Прибытие ≈ ${esc(tm(x.t1))}</div></button>`}).join(''):'<p class="empty">Сейчас вагонов в пути нет.</p>';
- // map
- const S=B.S,L=a=>a.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' ');
- let g='';live.forEach((o,i)=>{const{x}=o;const pts=x.p.abs.slice(0,x.j+1).map(a=>P(S[a[0]][1],S[a[0]][2]));const on=sel===null||sel===i;
-  g+=`<polyline points="${L(pts)}" fill="none" stroke="${o.col}" stroke-width="${sel===i?6:4}" stroke-opacity="${on?1:.25}" stroke-linejoin="round" stroke-linecap="round"/>`;});
- live.forEach((o,i)=>{const{x,w}=o;const on=sel===null||sel===i;const[cx,cy]=P(x.p.lat,x.p.lon);const e=P(S[x.p.abs[x.j][0]][1],S[x.p.abs[x.j][0]][2]);
-  g+=`<g opacity="${on?1:.35}"><circle cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" r="6" fill="#fff" stroke="${o.col}" stroke-width="3"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" fill="var(--dot)" stroke="${o.col}" stroke-width="3"/><text class="tl" x="${(cx+14).toFixed(1)}" y="${(cy-10).toFixed(1)}" fill="${o.col}">${esc(w.wagon)}</text></g>`;});
+ const t0=beg[2]??beg[1],t1=end[1]??end[2],t=nowMin();
+ const S=B.S;const here=p.st==='move'?`между ${nm(S[p.from][0])} и ${nm(S[p.to][0])}`:p.st==='stop'?`на станции ${nm(S[p.at][0])}`:p.st==='wait'?'ещё не отправился':'прибыл';
+ return{tr,p,j,t0,t1,here,arrived:t>=t1,wait:t<t0};}
+
+// накладная → вагон (только если РТС назвал вагон: data.json и history.json)
+function wagonIndex(){const m={};Object.values(HI?.wagons||{}).forEach(h=>(h.awbs||[]).concat(h.awb||[]).forEach(n=>m[nA(n)]=m[nA(n)]||{wagon:h.wagon,train:h.train}));
+ (D?.wagons||[]).forEach(w=>(w.wagon&&w.wagon!=='—'?(w.awbs||[]).concat(w.awb||[]).filter(Boolean):[]).forEach(n=>{m[nA(n)]={wagon:w.wagon,train:w.k?w.k.split('|')[0]:null,w}}));return m;}
+
+function build(){const td=today(),wi=wagonIndex();
+ rows=G.rows.map((r,i)=>{const from=cap(cn(r.from)),to=cap(cn(r.to)),h=dI(r.hand);
+  const nexp=r.norm!=null?h+Math.ceil(r.norm):null,pexp=r.plan?dI(r.plan):null,exp=pexp??nexp;
+  const arr=r.arr?dI(r.arr):null,pick=r.pick?dI(r.pick):null;let st,late=null;
+  if(pick!=null)st='pick';else if(arr!=null)st='wait';
+  else if(r.dep&&dI(r.dep)>td)st='soon';
+  else if(exp==null)st='go';else if(td<exp)st='go';else if(td===exp)st='today';else{late=td-exp;st=late>7?'gap':'late'}
+  const fact=arr??null;const lp=fact!=null&&pexp!=null?fact-pexp:null,ln=fact!=null&&nexp!=null?fact-nexp:null;
+  const wg=wi[nA(r.awb)]||null;
+  return{...r,i,from,to,h,nexp,pexp,exp,arrD:arr,pickD:pick,st,late,lp,ln,wg,
+   key:[nA(r.awb),...(r.sh||[]).map(x=>x.toUpperCase()),...(r.orders||[])]};});}
+
+function visible(){const td=today();let v=rows;
+ if(q){const qq=q.toUpperCase().replace(/\s+/g,''),qd=nA(q);
+  return v.filter(r=>(qd&&nA(r.awb)===qd)||r.key.some(k=>qq.length>=4&&k.includes(qq))).sort((a,b)=>b.h-a.h);}
+ v=v.filter(r=>r.st==='pick'?td-r.pickD<=3:r.st==='wait'?td-r.arrD<=14:td-r.h<=30);
+ return v;}
+function filt(v){return v.filter(r=>(!fTo||r.to===fTo)&&(!fFrom||r.from===fFrom));}
+
+function tag(st){return`<span class="tag" style="--c:${ST[st].c}">${ST[st].t}</span>`}
+function trainTxt(r){if(r.wg)return`${esc(r.wg.train||'')} <span class="mut">ваг. ${esc(r.wg.wagon)}</span>`;if(r.train)return esc(r.train.split(',')[0]);return'<span class="mut">—</span>';}
+function expTxt(r){if(r.exp==null)return'<span class="mut">—</span>';return`<span class="big">${dm(dS(r.exp))}</span>${r.pexp!=null?'':' <span class="mut">норматив</span>'}`;}
+function factTxt(r){if(r.arrD!=null){const l=r.lp??r.ln;return`<span class="big">${dm(r.arr)}</span>${l>0?` <span style="color:var(--late);font-size:13px">+${l}</span>`:''}`}
+ if(r.st==='late'||r.st==='gap')return`<span style="color:var(--late);font-weight:600">+${r.late} ${dn(r.late)}</span>`;return'<span class="mut">—</span>';}
+function det(r){const hit=k=>q&&(k.toUpperCase().includes(q.toUpperCase().replace(/\s+/g,''))||nA(k)===nA(q));
+ const td=today();const step=(lb,d,cls)=>`<div class="${cls||''}"><b>${lb}</b>${d}</div>`;
+ const tl=step('Сдали РТС',dm(r.hand),'ok')+step('Отправка',r.dep?dm(r.dep):'нет данных',r.dep&&dI(r.dep)<=td?'ok':'')+
+  step('Прибытие по плану',r.exp!=null?dm(dS(r.exp))+(r.pexp!=null?' (РТС)':' (норматив)'):'—',r.st==='late'||r.st==='gap'?'bad':'')+
+  step('Вагон приехал',r.arr?dm(r.arr):'нет отметки',r.arr?(r.lp>0||r.ln>0?'bad':'ok'):'')+step('Офис забрал',r.pick?dm(r.pick):'нет отметки',r.pick?'ok':'');
+ const lines=[];
+ lines.push(['Направление',`${esc(r.from)} → ${esc(r.to)}`]);
+ if(r.places!=null||r.kg!=null)lines.push(['Груз',`${r.places!=null?r.places+' '+(r.places%10===1&&r.places%100!==11?'место':r.places%10>=2&&r.places%10<=4&&(r.places%100<10||r.places%100>=20)?'места':'мест'):''}${r.kg!=null?' · '+String(r.kg).replace('.',',')+' кг':''}`]);
+ lines.push(['Отгрузка ЭК5',r.sh?.length?`<div class="chips">${r.sh.map(s=>`<span class="chip${hit(s)?' hit':''}">${esc(s)}</span>`).join('')}</div>`:'<span class="mut">не указана в реестре</span>']);
+ lines.push([`Заказы${r.orders?.length?' ('+r.orders.length+')':''}`,r.orders?.length?`<div class="chips">${r.orders.map(s=>`<span class="chip${hit(s)?' hit':''}">${esc(s)}</span>`).join('')}</div>`:'<span class="mut">не указаны в реестре</span>']);
+ const lv=r.wg?.w?info(r.wg.w):null;
+ lines.push(['Поезд',r.wg?`вагон ${esc(r.wg.wagon)}, поезд ${esc(r.wg.train||'уточняется')}${lv&&!lv.wait&&!lv.arrived?` · сейчас ${esc(lv.here)}, прибытие ≈ ${esc(tm(lv.t1))} <button class="pill" data-w="${esc(r.wg.wagon)}" type="button">на карте</button>`:''}`:r.train?esc(r.train)+' <span class="mut">(план РТС)</span>':'<span class="mut">РТС не назвал</span>']);
+ const pl=[];if(r.pexp!=null)pl.push(`план РТС ${dm(r.plan)}${r.plan_src?' <span class="mut">('+esc(r.plan_src)+')</span>':''}`);
+ if(r.nexp!=null)pl.push(`норматив ${String(r.norm).replace('.',',')} ${dn(Math.ceil(r.norm))} → ${dm(dS(r.nexp))}`);
+ if(r.pexp!=null&&r.nexp!=null&&r.pexp>r.nexp)pl.push(`<span style="color:var(--late)">план РТС позже норматива на ${r.pexp-r.nexp} ${dn(r.pexp-r.nexp)}</span>`);
+ lines.push(['Срок',pl.join('<br>')||'—']);
+ if(r.arrD!=null){const s=[];if(r.lp!=null)s.push(r.lp>0?`позже плана РТС на ${r.lp} ${dn(r.lp)}`:'к плану РТС в срок');if(r.ln!=null)s.push(r.ln>0?`позже норматива на ${r.ln} ${dn(r.ln)}`:'в норматив');
+  s.push(`в пути ${r.arrD-r.h} ${dn(r.arrD-r.h)}`);lines.push(['Итог',s.join(' · ')]);}
+ if(r.st==='wait'){const w=td-r.arrD;lines.push(['Ждёт забора',`${w} ${dn(w)}${r.norm_pick!=null&&w>r.norm_pick?' <span style="color:var(--late)">(норматив забора '+r.norm_pick+' '+dn(r.norm_pick)+')</span>':''}`]);}
+ if(r.st==='gap')lines.push(['Внимание','Срок прошёл больше недели назад, а отметок приезда и забора в реестре нет. Скорее всего груз уже приехал, но отметку не внесли. Проверьте у РТС или в ЭК5.']);
+ return`<div class="tl">${tl}</div><dl>${lines.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;}
+
+function cities(){const c={},f={};rows.filter(r=>today()-r.h<=60).forEach(r=>{c[r.to]=(c[r.to]||0)+1;f[r.from]=(f[r.from]||0)+1});
+ const order=o=>Object.keys(o).sort((a,b)=>o[b]-o[a]);
+ const pills=(el,list,cur,attr)=>{$(el).innerHTML=`<span class="lb">${el==='fto'?'Куда едет':'Откуда'}</span><button class="pill" ${attr}="" aria-pressed="${!cur}">Все</button>`+list.map(x=>`<button class="pill" ${attr}="${esc(x)}" aria-pressed="${cur===x}">${esc(x)}</button>`).join('')};
+ pills('fto',order(c),fTo,'data-to');pills('ffrom',order(f),fFrom,'data-from');
+ document.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>{fTo=b.dataset.to||null;go()});
+ document.querySelectorAll('[data-from]').forEach(b=>b.onclick=()=>{fFrom=b.dataset.from||null;go()});}
+
+function board(){const base=q?visible():filt(visible());const cnt={};base.forEach(r=>cnt[r.st]=(cnt[r.st]||0)+1);
+ $('sum').innerHTML=['late','today','go','wait','gap','pick'].map(s=>`<button class="st" style="--c:${ST[s].c}" data-st="${s}" aria-pressed="${fSt===s}"><b>${cnt[s]||0}</b><span><i></i>${ST[s].t}${s==='pick'?' (3 дня)':''}</span></button>`).join('')+(cnt.soon?`<button class="st" style="--c:${ST.soon.c}" data-st="soon" aria-pressed="${fSt==='soon'}"><b>${cnt.soon}</b><span><i></i>${ST.soon.t}</span></button>`:'');
+ document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{fSt=fSt===b.dataset.st?null:b.dataset.st;limit=60;board()});
+ let v=fSt?base.filter(r=>r.st===fSt):base;
+ if(!q)v=v.slice().sort((a,b)=>ST[a.st].o-ST[b.st].o||(a.st==='late'||a.st==='gap'?b.late-a.late:(a.exp??a.h)-(b.exp??b.h))||(a.h-b.h));
+ const n=v.length;v=v.slice(0,limit);
+ $('rows').innerHTML=v.length?v.map(r=>{const k=r.i;return`<button class="r${openK===k?' open':''}" role="row" data-k="${k}" aria-expanded="${openK===k}">
+  <span>${tag(r.st)}</span><span class="awb">${esc(r.awb||'—')}</span><span class="dir">${esc(r.from)} → ${esc(r.to)}<small>${r.sh?.length?esc(r.sh[0])+(r.sh.length>1?' +'+(r.sh.length-1):''):''}${r.orders?.length?(r.sh?.length?' · ':'')+r.orders.length+' '+(r.orders.length%10===1&&r.orders.length!==11?'заказ':r.orders.length%10>=2&&r.orders.length%10<=4&&(r.orders.length<10||r.orders.length>20)?'заказа':'заказов'):''}${!r.sh?.length&&!r.orders?.length?'отгрузка не указана':''}</small></span>
+  <span>${dm(r.hand)}</span><span>${trainTxt(r)}</span><span>${expTxt(r)}</span><span>${factTxt(r)}</span></button><div class="det${openK===k?' on':''}" id="d${k}">${openK===k?det(r):''}</div>`}).join('')+(n>limit?`<button class="more" id="more">Показать ещё ${n-limit}</button>`:'')
+  :`<p class="empty">${q?'По этому номеру ничего не найдено. Проверьте номер: накладная РТС, SH/… или заказ из 11 цифр.':'Нет накладных по выбранным фильтрам.'}</p>`;
+ document.querySelectorAll('.r').forEach(b=>b.onclick=()=>{const k=+b.dataset.k;openK=openK===k?null:k;board()});
+ document.querySelectorAll('[data-w]').forEach(b=>b.onclick=e=>{e.stopPropagation();selW=b.dataset.w;map();document.querySelector('.fig').scrollIntoView({behavior:'smooth',block:'center'})});
+ if($('more'))$('more').onclick=()=>{limit+=100;board()};
+ $('note').textContent=q?`Найдено: ${n}. Поиск идёт по всему реестру за год.`:`Показано: сданные за 30 дней, «ждёт забора» за 14 дней, забранные за 3 дня. Найти старую накладную — через поиск.`;
+ map();}
+
+function map(){if(!B)return;const S=B.S,td=today();
+ const live=(D?.wagons||[]).map(w=>({w,x:info(w)})).filter(o=>o.x&&!o.x.wait&&!o.x.arrived);live.forEach((o,i)=>o.col=COL[i%COL.length]);
+ const L=a=>a.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' ');let g='';
+ // поезда
+ live.forEach(o=>{const{x,w}=o;const on=!selW||selW===w.wagon;const pts=x.p.abs.slice(0,x.j+1).map(a=>P(S[a[0]][1],S[a[0]][2]));
+  g+=`<polyline points="${L(pts)}" fill="none" stroke="${o.col}" stroke-width="${selW===w.wagon?6:4}" stroke-opacity="${on?.9:.2}" stroke-linejoin="round" stroke-linecap="round"/>`;});
+ // города назначения: сколько едет
+ const inb={};filt(rows).filter(r=>['go','today','late','soon'].includes(r.st)&&td-r.h<=30).forEach(r=>{const k=r.to;(inb[k]=inb[k]||{n:0,late:0}).n++;if(r.st==='late')inb[k].late++;});
+ Object.entries(inb).forEach(([c,v])=>{const s=S.find(x=>x[0]===STN[cn(c)]);if(!s)return;const[x,y]=P(s[1],s[2]);const rr=Math.min(26,12+Math.sqrt(v.n)*3);
+  g+=`<g data-city="${esc(c)}" style="cursor:pointer"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rr.toFixed(1)}" fill="${v.late?'var(--late)':'var(--go)'}" fill-opacity=".9" stroke="#fff" stroke-width="2"/><text class="cnt" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${v.n}</text>
+   <text class="ml" x="${(x+rr+4).toFixed(1)}" y="${(y+5).toFixed(1)}" fill="var(--ink)">${esc(c)}${v.late?` · ${v.late} задерж.`:''}</text></g>`;});
+ live.forEach(o=>{const{x,w}=o;const on=!selW||selW===w.wagon;const[cx,cy]=P(x.p.lat,x.p.lon);const ab=(w.awbs||[]).concat(w.awb||[]).filter(Boolean);
+  g+=`<g opacity="${on?1:.35}"><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" fill="var(--dot)" stroke="${o.col}" stroke-width="3"/><text class="ml" x="${(cx+14).toFixed(1)}" y="${(cy-10).toFixed(1)}" fill="${o.col}">поезд ${esc(x.tr.k.split('|')[0])} · ваг. ${esc(w.wagon)} → ${esc(nm(B.S[x.p.abs[x.j][0]][0]))} ≈ ${esc(tm(x.t1))}${ab.length?' · накл. '+esc(ab.join(', ')):''}</text></g>`;});
  $('dyn').innerHTML=g;
- document.querySelectorAll('.c').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;sel=sel===i?null:i;draw()});
- const pl=D.wagons.filter(w=>w.plan_arr&&!w.k);$('planb').style.display=pl.length?'':'none';
- $('plan').innerHTML=pl.map(w=>`<li><span class="d">${esc(dd(w.date))}</span><span>${esc(w.dir)} · накладная ${esc(w.awb)}</span><span class="r">прибытие по плану ${esc(dd(w.plan_arr))}</span></li>`).join('');
- // soon
- const soon=D.wagons.map(w=>({w,x:info(w)})).filter(o=>o.x&&o.x.wait).concat(D.wagons.filter(w=>!w.k&&!w.plan_arr&&w.date>=new Date(Date.now()+5*3600000).toISOString().slice(0,10)).map(w=>({w,x:null})));
- $('soon').innerHTML=soon.length?soon.map(({w,x})=>`<li><span class="d">${esc(dd(w.date))}</span><span>${esc(x?x.from+' → '+x.to:w.dir)} · вагон ${esc(w.wagon)}${w.flag?' · <span style="color:var(--warn)">поезд уточняется</span>':''}</span><span class="r">${x?'отправление '+esc(tm(x.p.abs[0][2]))+', прибытие ≈ '+esc(tm(x.t1)):'поезд по графику РТС'}</span></li>`).join(''):'<li class="empty">Нет данных о ближайших отправках.</li>';
-}
-let G=null,HI=null,per='m';
-const dI=s=>Date.parse(s+'T00:00:00Z')/864e5,dS=n=>new Date(n*864e5).toISOString().slice(0,10),dm=s=>s?s.slice(8,10)+'.'+s.slice(5,7):'—';
-function range(p){const t=dI(new Date(Date.now()+5*36e5).toISOString().slice(0,10)),d=new Date(t*864e5),y=d.getUTCFullYear(),m=d.getUTCMonth();
- if(p==='y')return[t-1,t-1,'вчера'];if(p==='w')return[t-7,t-1,'7 дней'];
- if(p==='m')return[Date.UTC(y,m,1)/864e5,t,'текущий месяц'];return[Date.UTC(y,m-1,1)/864e5,Date.UTC(y,m,1)/864e5-1,'прошлый месяц'];}
-const nA=s=>String(s??'').replace(/^0+/,'');
-function hist(){if(!G||!G.rows)return;const[a,b,lbl]=range(per);
- const wag={};Object.values(HI?.wagons||{}).sort((x,y)=>(x.seen||'')<(y.seen||'')?-1:1).forEach(h=>(h.awbs||[]).forEach(n=>wag[nA(n)]=h));
- (D.wagons||[]).forEach(w=>[...(w.awbs||[]),w.awb].filter(Boolean).forEach(n=>{if(!wag[nA(n)])wag[nA(n)]={wagon:w.wagon,train:w.k?w.k.split('|')[0]:null}}));
- const cn=x=>String(x).trim().replace(/\s+/g,' ').toLowerCase().replace(/ё/g,'е'),cap=x=>x.replace(/(^|[\s-])(\S)/g,(m,a,b)=>a+b.toUpperCase());
- const rows=G.rows.map(r=>{const h=wag[nA(r.awb)]||{};const days=r.arr?dI(r.arr)-dI(r.hand):null;const bad=days!=null&&days<0;
-  const late=days!=null&&!bad&&r.norm!=null?Math.ceil(days-r.norm):null;
-  return{...r,from:cap(cn(r.from)),to:cap(cn(r.to)),h,days,bad,late,due:r.norm!=null?dI(r.hand)+Math.ceil(r.norm):dI(r.hand)}});
- const got=rows.filter(r=>r.arr&&dI(r.arr)>=a&&dI(r.arr)<=b).sort((x,y)=>x.arr<y.arr?1:-1);
- const td=dI(new Date(Date.now()+5*36e5).toISOString().slice(0,10));const miss=rows.filter(r=>!r.arr&&r.due>=a&&r.due<=Math.min(b,td-1)).sort((x,y)=>x.hand<y.hand?1:-1);
- const rated=got.filter(r=>r.late!=null),ok=rated.filter(r=>r.late<=0).length;
- const by={};got.filter(r=>!r.bad).forEach(r=>{const k=r.from+' → '+r.to;(by[k]=by[k]||[]).push(r.days)});
- const f1=x=>(Math.round(x*10)/10).toString().replace('.',',');
- const st=r=>r.bad?'<span class="late">ошибка дат</span>':r.late==null?'<span>норматив не найден</span>':r.late<=0?'<span class="ok">в срок</span>':`<span class="late">опоздал на ${r.late} дн.</span>`;
- const dep=h=>h.dep_fact?dm(h.dep_fact.slice(0,10))+' '+h.dep_fact.slice(11,16):h.dep_plan?dm(h.dep_plan.slice(0,10))+' (график)':'—';
- const tr=r=>`<tr><td>${esc(r.from)} → ${esc(r.to)}</td><td>${esc(r.h.wagon||'—')}</td><td>${esc(r.h.train||'—')}</td><td>${esc(r.awb||'—')}</td><td>${dm(r.hand)}</td><td>${esc(dep(r.h))}</td><td>${dm(r.arr)}</td><td>${r.days??'—'}</td><td>${r.norm!=null?f1(r.norm):'—'}</td><td>${r.arr?st(r):'—'}</td></tr>`;
- const head='<tr><th>Направление</th><th>Вагон</th><th>Поезд</th><th>Накладная</th><th>Сдача</th><th>Выезд</th><th>Приезд</th><th>Дней</th><th>Норматив</th><th>Итог</th></tr>';
- $('hist').innerHTML=`<div class="kpis"><div class="kpi"><b>${got.length}</b><span>накладных приехало за ${esc(lbl)}${(()=>{const v=new Set(got.map(r=>r.h.wagon).filter(Boolean));return v.size?`, вагонов: ${v.size}`:''})()}</span></div><div class="kpi"><b>${ok}${rated.length?` <small style="font-size:16px;font-weight:600">(${Math.round(ok/rated.length*100)}%)</small>`:''}</b><span>в срок</span></div><div class="kpi"><b>${rated.length-ok}</b><span>с опозданием</span></div><div class="kpi"><b>${miss.length}</b><span>приезд не внесён</span></div></div>`+
-  (Object.keys(by).length?`<p class="avg"><strong>В среднем в пути:</strong> ${Object.entries(by).sort((x,y)=>y[1].length-x[1].length).map(([k,v])=>`<span>${esc(k)} — ${f1(v.reduce((s,x)=>s+x,0)/v.length)} дн. (${v.length})</span>`).join(' ')}</p>`:'')+
-  (got.length?`<div class="tw"><table class="h">${head}${got.map(tr).join('')}</table></div>`:`<p class="empty">За ${esc(lbl)} приехавших вагонов в реестре нет.</p>`)+
-  (miss.length?`<h3>Приезд не внесён: ${miss.length}</h3><div class="tw"><table class="h">${head}${miss.map(tr).join('')}</table></div>`:'')+
-  `<p class="how" style="margin-top:10px">Реестр РТС выгружен ${esc(tm(Math.round((Date.parse(G.made)-T0)/60000)))} (Алматы).</p>`;}
-document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{per=b.dataset.p;document.querySelectorAll('#seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));hist()});
+ document.querySelectorAll('[data-city]').forEach(e=>e.onclick=()=>{fTo=fTo===e.dataset.city?null:e.dataset.city;go();document.querySelector('.board').scrollIntoView({behavior:'smooth'})});}
+
 function base(){const S=B.S;const kz=B.KZ.map(r=>'M'+r.map(([lon,lat])=>P(lat,lon).map(v=>v.toFixed(1)).join(',')).join('L')+'Z').join('');
  const rails=B.E.map(([a,b])=>{const p=P(S[a][1],S[a][2]),q=P(S[b][1],S[b][2]);return`M${p[0].toFixed(1)},${p[1].toFixed(1)}L${q[0].toFixed(1)},${q[1].toFixed(1)}`}).join('');
- const cities=['Алматы 1','Астана-1','Актобе','Атырау','Мангыстау','Бейнеу','Уральск','Шымкент','Кызылорда','Караганды','Костанай','Петропавловск','Павлодар','Семей','Кандыагаш','Тараз','Балхаш I'];
- const cl=cities.map(n=>{const s=S.find(x=>x[0]===n);if(!s)return'';const[x,y]=P(s[1],s[2]);return`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="var(--mut)"/><text class="city" x="${(x+6).toFixed(1)}" y="${(y+15).toFixed(1)}">${esc(nm(n))}</text>`}).join('');
+ const cl=['Алматы 1','Астана-1','Актобе','Атырау','Мангыстау','Бейнеу','Уральск','Шымкент','Кызылорда','Караганды','Костанай','Петропавловск','Павлодар','Семей','Кандыагаш','Тараз','Балхаш I'].map(n=>{const s=S.find(x=>x[0]===n);if(!s)return'';const[x,y]=P(s[1],s[2]);return`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="var(--mut)"/><text class="city" x="${(x+6).toFixed(1)}" y="${(y+15).toFixed(1)}">${esc(nm(n))}</text>`}).join('');
  $('map').innerHTML=`<defs><clipPath id="cp"><rect width="1000" height="560"/></clipPath></defs><g clip-path="url(#cp)"><path d="${kz}" fill="var(--land)" stroke="var(--rail)" stroke-width="1.2"/><path d="${rails}" stroke="var(--rail)" stroke-width="1.4" fill="none"/>${cl}<g id="dyn"></g></g>`;}
-(async()=>{try{const[b,d]=await Promise.all([fetch('base.json').then(r=>r.json()),fetch('data.json').then(r=>r.json())]);B=b;D=d;}catch(e){$('upd').textContent='Данные не загрузились, обновите страницу.';return}
- Object.entries(B.routes).forEach(([k,v])=>R[k]=v);
- const mm=Math.round((Date.parse(D.made)-T0)/60000);const age=(Date.now()-Date.parse(D.made))/36e5;
- $('upd').textContent=`Данные КТЖ на ${tm(mm)} (Алматы). Время прибытия расчётное.`+(age>30?' Данные старше суток, могут быть неточны.':'')+(D.fail?` По ${D.fail} ${D.fail===1?'поезду':'поездам'} свежих данных нет, показан прежний расчёт.`:'');
- $('src').textContent='Источники: онлайн-табло КТЖ tablo-railways.kz (график и опоздания), сводки РТС (какой вагон каким поездом).';
- base();draw();setInterval(()=>{draw();hist()},60000);
- try{[G,HI]=await Promise.all([fetch('registry.json').then(r=>r.ok?r.json():null),fetch('history.json').then(r=>r.ok?r.json():null)]);}catch(e){}
- hist();})();
+
+// статистика (прежний раздел «История»)
+let per='m';
+function range(p){const t=today(),d=new Date(t*864e5),y=d.getUTCFullYear(),m=d.getUTCMonth();
+ if(p==='y')return[t-1,t-1,'вчера'];if(p==='w')return[t-7,t-1,'7 дней'];
+ if(p==='m')return[Date.UTC(y,m,1)/864e5,t,'текущий месяц'];return[Date.UTC(y,m-1,1)/864e5,Date.UTC(y,m,1)/864e5-1,'прошлый месяц'];}
+function hist(){if(!rows.length)return;const[a,b,lbl]=range(per);const td=today();
+ const got=rows.filter(r=>r.arrD!=null&&r.arrD>=a&&r.arrD<=b).sort((x,y)=>y.arrD-x.arrD);
+ const miss=rows.filter(r=>r.arrD==null&&r.nexp!=null&&r.nexp>=a&&r.nexp<=Math.min(b,td-1));
+ const rated=got.filter(r=>r.ln!=null&&r.arrD>=r.h),ok=rated.filter(r=>r.ln<=0).length;
+ const by={};got.filter(r=>r.arrD>=r.h).forEach(r=>{const k=r.from+' → '+r.to;(by[k]=by[k]||[]).push(r.arrD-r.h)});
+ const f1=x=>(Math.round(x*10)/10).toString().replace('.',',');
+ const it=r=>r.arrD<r.h?'<span class="lt">ошибка дат</span>':r.ln==null?'норматив не найден':r.ln<=0?'<span class="ok">в срок</span>':`<span class="lt">опоздал на ${r.ln} дн.</span>`;
+ const tr=r=>`<tr><td>${esc(r.from)} → ${esc(r.to)}</td><td>${esc(r.awb||'—')}</td><td>${dm(r.hand)}</td><td>${dm(r.arr)}</td><td>${r.arrD!=null?r.arrD-r.h:'—'}</td><td>${r.norm!=null?f1(r.norm):'—'}</td><td>${r.arr?it(r):'—'}</td></tr>`;
+ const head='<tr><th>Направление</th><th>Накладная</th><th>Сдача</th><th>Приезд</th><th>Дней</th><th>Норматив</th><th>Итог</th></tr>';
+ $('hist').innerHTML=`<div class="kpis"><div class="kpi"><b>${got.length}</b><span>накладных приехало за ${esc(lbl)}</span></div><div class="kpi"><b>${ok}${rated.length?` <small style="font-size:16px;font-weight:600">(${Math.round(ok/rated.length*100)}%)</small>`:''}</b><span>в срок</span></div><div class="kpi"><b>${rated.length-ok}</b><span>с опозданием</span></div><div class="kpi"><b>${miss.length}</b><span>приезд не внесён</span></div></div>`+
+  (Object.keys(by).length?`<p class="avg"><strong>В среднем в пути:</strong> ${Object.entries(by).sort((x,y)=>y[1].length-x[1].length).map(([k,v])=>`<span>${esc(k)} — ${f1(v.reduce((s,x)=>s+x,0)/v.length)} дн. (${v.length})</span>`).join(' ')}</p>`:'')+
+  (got.length?`<div class="tw"><table class="h">${head}${got.map(tr).join('')}</table></div>`:`<p class="how">За ${esc(lbl)} отметок приезда в реестре нет.</p>`)+
+  (miss.length?`<h3>Приезд не внесён: ${miss.length}</h3><div class="tw"><table class="h">${head}${miss.map(tr).join('')}</table></div>`:'');}
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{per=b.dataset.p;document.querySelectorAll('#seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));hist()});
+
+function hashSave(){const h=new URLSearchParams();if(fTo)h.set('to',fTo);if(fFrom)h.set('from',fFrom);if(q)h.set('q',q);const s=h.toString();history.replaceState(null,'',s?'#'+s:location.pathname);}
+function go(){limit=60;hashSave();cities();board();}
+function clock(){const d=alm(Date.now());$('clk').textContent=`${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;}
+
+(async()=>{clock();setInterval(clock,10000);
+ try{[B,D,G,HI]=await Promise.all(['base.json','data.json','registry.json','history.json'].map(f=>fetch(f).then(r=>r.ok?r.json():null).catch(()=>null)));}catch(e){}
+ if(!G){$('upd').textContent='Реестр не загрузился, обновите страницу.';return}
+ if(B)Object.entries(B.routes).forEach(([k,v])=>R[k]=v);
+ const h=new URLSearchParams(location.hash.slice(1));fTo=h.get('to');fFrom=h.get('from');q=h.get('q')||'';$('q').value=q;
+ const gm=Math.round((Date.parse(G.made)-T0)/60000);
+ $('upd').textContent=`Реестр РТС на ${tm(gm)}`+(D?` · поезда КТЖ на ${tm(Math.round((Date.parse(D.made)-T0)/60000))}`:'')+' · время Алматы';
+ $('src').textContent='Источники: реестр отправок РТС (сдача, план РТС, отметки приезда и забора, номера отгрузок и заказов), онлайн-табло КТЖ tablo-railways.kz (график и опоздания поездов), сводки РТС (какой вагон каким поездом).';
+ build();if(B)base();if(q){const v=visible();if(v.length===1)openK=v[0].i;}go();hist();
+ let tmo;$('q').oninput=e=>{clearTimeout(tmo);tmo=setTimeout(()=>{q=e.target.value.trim();openK=null;const v=q?visible():[];if(v.length===1)openK=v[0].i;hashSave();board();},200)};
+ $('qx').onclick=()=>{q='';$('q').value='';fTo=fFrom=fSt=null;openK=null;go()};
+ setInterval(()=>{build();board()},5*60000);})();
 }
 </script>
 </body>
