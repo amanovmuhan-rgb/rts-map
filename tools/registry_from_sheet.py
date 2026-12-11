@@ -25,7 +25,8 @@ import registry_export as rx  # noqa: E402
 SHEET_ID = os.environ.get('SHEET_ID', '1fO9ofUPCKdCs1MbfHDDUh8y3x4ZR5Af8Ev4SKs5RRVU')
 GIDS = {'Реестр': 0, 'Нормативы': 1}
 MIN_ROWS = int(os.environ.get("MIN_ROWS", 1000))          # в реестре 2026 уже ~1730 строк; меньше — значит, выгрузка сломалась
-ERR = ('#REF!', '#N/A', '#VALUE!', '#NAME?', '#ERROR!', 'Loading...', 'Загрузка...')
+ERR = ('#REF!', '#N/A', '#VALUE!', '#NAME?', '#ERROR!', '#DIV/0!', '#NUM!', '#NULL!', 'Loading...', 'Загрузка...')
+DROP_MAX = 0.02         # строк стало меньше, чем в прошлом registry.json, больше чем на 2% — СТОП
 
 
 def fail(msg):
@@ -73,7 +74,7 @@ def parse(text, name):
                 continue
             cells[h] = v
         rows[n] = cells
-    if errs and len(errs) > 5:
+    if errs:
         fail(f'лист «{name}»: ошибки формул ({len(errs)}), например {errs[:3]} — IMPORTRANGE без доступа?')
     return rows
 
@@ -90,18 +91,29 @@ def main(argv):
     filled = sum(1 for c in data['Реестр'].values() if c.get('A'))
     if filled < MIN_ROWS:
         fail(f'в листе «Реестр» только {filled} строк с датой сдачи (ждём ≥ {MIN_ROWS})')
+    out = ROOT / 'registry.json'
+    old = json.loads(out.read_text('utf-8')) if out.exists() else None
     rx.read_sheets = lambda path, names: {k: data[k] for k in names}
     try:
         rx.main(['google-sheet'] + rest)
     except SystemExit as e:
         if e.code not in (None, 0):
             raise
-    out = ROOT / 'registry.json'
-    if '--check' not in rest and out.exists():
-        j = json.loads(out.read_text('utf-8'))
-        j['src'] = ('Google Таблица «Реестр РТС 2026» через «Табло РТС — выгрузка»: лист «Реестр» A–G '
-                    '(номера SH и заказов), J, K, X–AA (даты) и лист «Нормативы» C,D,F,G')
-        out.write_text(json.dumps(j, ensure_ascii=False, separators=(',', ':')), 'utf-8')
+    if '--check' in rest or not out.exists():
+        return
+    j = json.loads(out.read_text('utf-8'))
+    if old and old.get('rows'):
+        n0, n1 = len(old['rows']), len(j['rows'])
+        if n1 < n0 * (1 - DROP_MAX) and '--force' not in rest:
+            out.write_text(json.dumps(old, ensure_ascii=False, separators=(',', ':')), 'utf-8')
+            fail(f'строк стало {n1}, было {n0} — выгрузка неполная? Записать всё равно: --force')
+        if j['rows'] == old['rows']:
+            out.write_text(json.dumps(old, ensure_ascii=False, separators=(',', ':')), 'utf-8')
+            print('данные не изменились, registry.json оставлен прежним')
+            return
+    j['src'] = ('Google Таблица «Реестр РТС 2026» через «Табло РТС — выгрузка»: лист «Реестр» A–G '
+                '(номера SH и заказов), J, K, X–AA (даты) и лист «Нормативы» C,D,F,G')
+    out.write_text(json.dumps(j, ensure_ascii=False, separators=(',', ':')), 'utf-8')
 
 
 if __name__ == '__main__':
