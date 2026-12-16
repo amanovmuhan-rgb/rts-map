@@ -1,12 +1,12 @@
 // Приёмка на складах ЭК5 по накладным РТС (Superset, датасет 2141) → строки для arrivals_from_lines.py
-// Запуск: вкладка https://superset.cdek.ru/superset/welcome/ (вход SSO уже выполнен), выполнить весь файл
+// Запуск: вкладка https://superset.cdek.ru/api/v1/security/csrf_token/ (лёгкая; вход SSO уже выполнен), выполнить весь файл
 // через javascript_tool. Результат — в window.__L (массив строк); забирать частями по ~20 строк:
 //   window.__L.slice(0,20).join('\n'), window.__L.slice(20,40).join('\n'), ...
 // Только чтение. Время income_datetime в датасете уже по Алматы.
 const G=await fetch('https://raw.githubusercontent.com/amanovmuhan-rgb/rts-map/main/registry.json?'+Date.now()).then(r=>r.json());
 const ROWS=G.rows.filter(x=>x.hand>=new Date(Date.now()-75*864e5).toISOString().slice(0,10)&&((x.sh||[]).length||(x.orders||[]).length));
 const SH=[...new Set(ROWS.flatMap(x=>x.sh||[]))],OD=[...new Set(ROWS.flatMap(x=>x.orders||[]))];
-const csrf=document.querySelector('input[name=csrf_token]').value;
+const csrf=(document.querySelector('input[name=csrf_token]')||{}).value||(await fetch('/api/v1/security/csrf_token/').then(r=>r.json())).result; // 16.12: welcome уводит на тяжёлый дашборд без csrf-поля и вешает вкладку — запускать на лёгкой странице /api/v1/security/csrf_token/
 const cols=['order_number','office_system_name','city_name','fact_incoming_shipment_number','income_datetime'];
 const q=f=>fetch('/api/v1/chart/data',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},
  body:JSON.stringify({datasource:{id:2141,type:'table'},force:false,queries:[{columns:cols,filters:f,row_limit:50000,orderby:[]}],result_format:'json',result_type:'full'})}).then(r=>r.json());
